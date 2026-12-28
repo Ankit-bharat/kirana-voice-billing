@@ -34,16 +34,109 @@ jobs:
       - name: Fix FilePicker API compatibility
         run: |
           python3 - <<'EOF'
+          import glob, json, os, re
+
+          cfg_path = "app/.dart_tool/package_config.json"
+          fp_sources = []
+          if os.path.exists(cfg_path):
+              with open(cfg_path, "r", encoding="utf-8") as f:
+                  cfg = json.load(f)
+              cfg_dir = os.path.dirname(os.path.abspath(cfg_path))
+              for pkg in cfg.get("packages", []):
+                  name = pkg.get("name", "")
+                  if name.startswith("file_picker"):
+                      root = pkg.get("rootUri", "")
+                      if root.startswith("file://"):
+                          root = root[7:]
+                      elif not os.path.isabs(root):
+                          root = os.path.normpath(os.path.join(cfg_dir, root))
+                      lib_dir = os.path.join(root, pkg.get("packageUri", "lib/"))
+                      print(f"Found {name} at {lib_dir}")
+                      for dp in glob.glob(os.path.join(lib_dir, "**", "*.dart"), recursive=True):
+                          try:
+                              with open(dp, "r", encoding="utf-8", errors="ignore") as pf:
+                                  fp_sources.append((name, dp, pf.read()))
+                          except Exception:
+                              pass
+
+          main_fp_text = "\n".join(txt for n, _, txt in fp_sources if n == "file_picker")
+          all_fp_text = "\n".join(txt for _, _, txt in fp_sources)
+
+          pf_body = ""
+          for n, dp, txt in fp_sources:
+              m = re.search(r"class\s+PlatformFile\b[\s\S]{0,8000}", txt)
+              if m:
+                  print(f"--- PlatformFile ({n}/{os.path.basename(dp)}) ---")
+                  print(m.group(0)[:1800])
+                  pf_body += "\n" + m.group(0)
+
+          inspect_text = pf_body if pf_body else all_fp_text
+
+          pick_sig = ""
+          target_sources = [x for x in fp_sources if x[0] == "file_picker"] if main_fp_text else fp_sources
+          for n, dp, txt in target_sources:
+              for m in re.finditer(r"pickFiles\s*\((?:[^()]|\([^)]*\))*\)", txt):
+                  snippet = txt[max(0, m.start() - 80):m.end()]
+                  if "Future" in snippet or "withData" in snippet or "allowedExtensions" in snippet:
+                      print(f"--- pickFiles ({n}/{os.path.basename(dp)}) ---")
+                      print(snippet)
+                      pick_sig += "\n" + snippet
+
+          sig_text = main_fp_text if main_fp_text else all_fp_text
+          returns_list = bool(
+              re.search(r"Future\s*<\s*List\s*<\s*PlatformFile\s*>\s*\??\s*>\s*pickFiles\b", sig_text)
+              or re.search(r"Future\s*<\s*List\s*<\s*PlatformFile\s*>\s*\??\s*>\s*pickFiles\b", all_fp_text)
+              or not re.search(r"\bFilePickerResult\b", sig_text)
+          )
+          has_with_data = bool(re.search(r"\bwithData\b", pick_sig))
+
+          if re.search(r"Future(?:Or)?\s*<\s*Uint8List\??\s*>\s+readAsBytes\s*\(\s*(?:\)|\[|\{)", inspect_text):
+              bytes_expr = "await result.single.readAsBytes()"
+          elif re.search(r"\bXFile\?\s+(?:final\s+)?(?:get\s+)?xFile\b", inspect_text):
+              bytes_expr = "await result.single.xFile?.readAsBytes()"
+          elif re.search(r"\bXFile\s+(?:final\s+)?(?:get\s+)?xFile\b", inspect_text):
+              bytes_expr = "await result.single.xFile.readAsBytes()"
+          elif re.search(r"\bUint8List\??\s+(?:final\s+)?(?:get\s+)?bytes\b", inspect_text):
+              bytes_expr = "result.single.bytes"
+          elif re.search(r"\bString\?\s+(?:final\s+)?(?:get\s+)?path\b", inspect_text):
+              bytes_expr = "result.single.path != null ? await File(result.single.path!).readAsBytes() : null"
+          elif re.search(r"\bString\s+(?:final\s+)?(?:get\s+)?path\b", inspect_text):
+              bytes_expr = "await File(result.single.path).readAsBytes()"
+          else:
+              bytes_expr = "result.single.bytes"
+
+          print(f"Detected: returns_list={returns_list}, has_with_data={has_with_data}, bytes_expr={bytes_expr}")
+
           path = "app/lib/main.dart"
           with open(path, "r", encoding="utf-8") as f:
               content = f.read()
-          if "FilePicker.platform.pickFiles" in content:
-              content = content.replace("FilePicker.platform.pickFiles", "FilePicker.pickFiles")
-              with open(path, "w", encoding="utf-8") as f:
-                  f.write(content)
-              print("Updated FilePicker.platform.pickFiles -> FilePicker.pickFiles")
-          else:
-              print("No FilePicker.platform.pickFiles found")
+
+          content = content.replace("FilePicker.platform.pickFiles", "FilePicker.pickFiles")
+
+          if not has_with_data:
+              content = re.sub(r",\s*withData\s*:\s*true(?=\s*[,)])", "", content)
+              content = re.sub(r"\bwithData\s*:\s*true\s*,\s*", "", content)
+
+          if returns_list:
+              content = re.sub(
+                  r"if\s*\(\s*result\s*==\s*null\s*\|\|\s*result\.files\.isEmpty\s*\)\s*return\s*;",
+                  "if (result.isEmpty) return;",
+                  content,
+              )
+              content = re.sub(
+                  r"final\s+Uint8List\?\s+bytes\s*=\s*result\.files\.single\.bytes\s*;",
+                  f"final Uint8List? bytes = {bytes_expr};",
+                  content,
+              )
+              if "File(" in bytes_expr and "import 'dart:io';" not in content:
+                  content = "import 'dart:io';\n" + content
+
+          for idx, line in enumerate(content.splitlines(), 1):
+              if "FilePicker" in line or "result.isEmpty" in line or "result.single" in line:
+                  print(f"main.dart:{idx}: {line}")
+
+          with open(path, "w", encoding="utf-8") as f:
+              f.write(content)
           EOF
 
       - name: Update compileSdk to 37
