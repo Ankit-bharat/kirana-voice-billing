@@ -31,6 +31,21 @@ jobs:
       - name: Copy main.dart
         run: cp main.dart app/lib/main.dart
 
+      - name: Fix FilePicker API compatibility
+        run: |
+          python3 - <<'EOF'
+          path = "app/lib/main.dart"
+          with open(path, "r", encoding="utf-8") as f:
+              content = f.read()
+          if "FilePicker.platform.pickFiles" in content:
+              content = content.replace("FilePicker.platform.pickFiles", "FilePicker.pickFiles")
+              with open(path, "w", encoding="utf-8") as f:
+                  f.write(content)
+              print("Updated FilePicker.platform.pickFiles -> FilePicker.pickFiles")
+          else:
+              print("No FilePicker.platform.pickFiles found")
+          EOF
+
       - name: Update compileSdk to 37
         run: |
           python3 - <<'EOF'
@@ -38,7 +53,7 @@ jobs:
           kts = "app/android/app/build.gradle.kts"
           groovy = "app/android/app/build.gradle"
           if os.path.exists(kts):
-              with open(kts, "r") as f:
+              with open(kts, "r", encoding="utf-8") as f:
                   content = f.read()
               new_content, n = re.subn(
                   r"^(\s*)compileSdk\s*=\s*[^\n]+",
@@ -49,11 +64,11 @@ jobs:
               )
               if n == 0:
                   new_content = content.replace("android {", "android {\n    compileSdk = 37", 1)
-              with open(kts, "w") as f:
+              with open(kts, "w", encoding="utf-8") as f:
                   f.write(new_content)
               print("Updated", kts, "replacements:", n)
           elif os.path.exists(groovy):
-              with open(groovy, "r") as f:
+              with open(groovy, "r", encoding="utf-8") as f:
                   content = f.read()
               new_content, n = re.subn(
                   r"^(\s*)compileSdk(?:Version)?\s+[^\n]+",
@@ -64,7 +79,7 @@ jobs:
               )
               if n == 0:
                   new_content = content.replace("android {", "android {\n    compileSdk 37", 1)
-              with open(groovy, "w") as f:
+              with open(groovy, "w", encoding="utf-8") as f:
                   f.write(new_content)
               print("Updated", groovy, "replacements:", n)
           EOF
@@ -73,7 +88,7 @@ jobs:
         run: |
           python3 - <<'EOF'
           path = "app/android/app/src/main/AndroidManifest.xml"
-          with open(path, "r") as f:
+          with open(path, "r", encoding="utf-8") as f:
               content = f.read()
 
           perms = """
@@ -112,9 +127,13 @@ jobs:
                   </intent>""",
                   1,
               )
-          with open(path, "w") as f:
+          with open(path, "w", encoding="utf-8") as f:
               f.write(content)
           EOF
+
+      - name: Fast Dart error check
+        working-directory: app
+        run: flutter analyze --no-fatal-infos --no-fatal-warnings lib/main.dart
 
       - name: Build Release APK
         working-directory: app
