@@ -31,6 +31,44 @@ jobs:
       - name: Copy main.dart
         run: cp main.dart app/lib/main.dart
 
+      - name: Update compileSdk to 37
+        run: |
+          python3 - <<'EOF'
+          import os, re
+          kts = "app/android/app/build.gradle.kts"
+          groovy = "app/android/app/build.gradle"
+          if os.path.exists(kts):
+              with open(kts, "r") as f:
+                  content = f.read()
+              new_content, n = re.subn(
+                  r"^(\s*)compileSdk\s*=\s*[^\n]+",
+                  r"\1compileSdk = 37",
+                  content,
+                  count=1,
+                  flags=re.MULTILINE,
+              )
+              if n == 0:
+                  new_content = content.replace("android {", "android {\n    compileSdk = 37", 1)
+              with open(kts, "w") as f:
+                  f.write(new_content)
+              print("Updated", kts, "replacements:", n)
+          elif os.path.exists(groovy):
+              with open(groovy, "r") as f:
+                  content = f.read()
+              new_content, n = re.subn(
+                  r"^(\s*)compileSdk(?:Version)?\s+[^\n]+",
+                  r"\1compileSdk 37",
+                  content,
+                  count=1,
+                  flags=re.MULTILINE,
+              )
+              if n == 0:
+                  new_content = content.replace("android {", "android {\n    compileSdk 37", 1)
+              with open(groovy, "w") as f:
+                  f.write(new_content)
+              print("Updated", groovy, "replacements:", n)
+          EOF
+
       - name: Add Android permissions to AndroidManifest.xml
         run: |
           python3 - <<'EOF'
