@@ -1,4 +1,3 @@
-import 'dart:async';
 import 'dart:convert';
 import 'dart:typed_data';
 
@@ -42,32 +41,22 @@ class KiranaBillingApp extends StatelessWidget {
 
 // ==================== FORMAT HELPERS ====================
 
-String fmtMoney(double value) {
-  if (value == value.roundToDouble()) {
-    return value.toInt().toString();
-  }
-  return value.toStringAsFixed(2);
-}
+String fmtMoney(double value) =>
+    value == value.roundToDouble() ? value.toInt().toString() : value.toStringAsFixed(2);
 
 String fmtDateTime(DateTime dt) {
   final d = dt.day.toString().padLeft(2, '0');
   final m = dt.month.toString().padLeft(2, '0');
-  final y = dt.year;
   final h = dt.hour.toString().padLeft(2, '0');
   final min = dt.minute.toString().padLeft(2, '0');
-  return '$d/$m/$y $h:$min';
+  return '$d/$m/${dt.year} $h:$min';
 }
 
 bool isSameDay(DateTime a, DateTime b) =>
     a.year == b.year && a.month == b.month && a.day == b.day;
 
-String sanitizeForThermalPrinter(String input) {
-  // Replace non-ASCII characters (such as rupee symbol) for standard ESC/POS printers
-  return input
-      .replaceAll('₹', 'Rs.')
-      .replaceAll(RegExp(r'[^\x20-\x7E]'), '')
-      .trim();
-}
+String sanitizeForThermalPrinter(String input) =>
+    input.replaceAll('₹', 'Rs.').replaceAll(RegExp(r'[^\x20-\x7E]'), '').trim();
 
 // ==================== DATA MODELS ====================
 
@@ -75,7 +64,7 @@ class AppSettings {
   String shopName;
   String shopAddress;
   String shopPhone;
-  int paperWidth; // 58 or 80
+  int paperWidth;
   bool useGeminiAi;
   String geminiApiKey;
   String geminiModel;
@@ -117,7 +106,7 @@ class KiranaItem {
   String id;
   String name;
   List<String> aliases;
-  String unit; // kg, litre, packet, piece
+  String unit;
   double rate;
 
   KiranaItem({
@@ -128,13 +117,8 @@ class KiranaItem {
     required this.rate,
   });
 
-  Map<String, dynamic> toJson() => {
-        'id': id,
-        'name': name,
-        'aliases': aliases,
-        'unit': unit,
-        'rate': rate,
-      };
+  Map<String, dynamic> toJson() =>
+      {'id': id, 'name': name, 'aliases': aliases, 'unit': unit, 'rate': rate};
 
   factory KiranaItem.fromJson(Map<String, dynamic> json) => KiranaItem(
         id: json['id'] ?? DateTime.now().millisecondsSinceEpoch.toString(),
@@ -175,18 +159,11 @@ class BillLine {
     if (isAmountBased && fixedAmount != null) {
       return 'Rs.${fmtMoney(fixedAmount!)} worth';
     }
-    if (unit == 'kg' && qty > 0 && qty < 1) {
-      return '${(qty * 1000).round()} gm';
-    }
-    if (unit == 'litre' && qty > 0 && qty < 1) {
-      return '${(qty * 1000).round()} ml';
-    }
+    if (unit == 'kg' && qty > 0 && qty < 1) return '${(qty * 1000).round()} gm';
+    if (unit == 'litre' && qty > 0 && qty < 1) return '${(qty * 1000).round()} ml';
     final cleanQty = qty == qty.roundToDouble()
         ? qty.toInt().toString()
-        : qty
-            .toStringAsFixed(2)
-            .replaceAll(RegExp(r'0+$'), '')
-            .replaceAll(RegExp(r'\.$'), '');
+        : qty.toStringAsFixed(2).replaceAll(RegExp(r'0+$'), '').replaceAll(RegExp(r'\.$'), '');
     return '$cleanQty $unit';
   }
 
@@ -206,9 +183,8 @@ class BillLine {
         unit: json['unit'] ?? 'piece',
         rate: (json['rate'] as num?)?.toDouble() ?? 0.0,
         isAmountBased: json['isAmountBased'] ?? false,
-        fixedAmount: json['fixedAmount'] != null
-            ? (json['fixedAmount'] as num).toDouble()
-            : null,
+        fixedAmount:
+            json['fixedAmount'] != null ? (json['fixedAmount'] as num).toDouble() : null,
         isUnknown: json['isUnknown'] ?? false,
       );
 }
@@ -221,7 +197,7 @@ class SavedBill {
   double discount;
   double roundOff;
   double total;
-  String paymentMode; // Cash, UPI, Credit
+  String paymentMode;
   String? customerId;
   String? customerName;
 
@@ -272,7 +248,7 @@ class SavedBill {
 class KhataEntry {
   String id;
   DateTime date;
-  String type; // 'debit' = credit bill given, 'credit' = payment received
+  String type;
   double amount;
   String note;
 
@@ -317,11 +293,7 @@ class CustomerKhata {
   double get balance {
     double sum = 0.0;
     for (final e in entries) {
-      if (e.type == 'debit') {
-        sum += e.amount;
-      } else {
-        sum -= e.amount;
-      }
+      sum += e.type == 'debit' ? e.amount : -e.amount;
     }
     return double.parse(sum.toStringAsFixed(2));
   }
@@ -343,182 +315,29 @@ class CustomerKhata {
       );
 }
 
-// ==================== DEFAULT ENGLISH KIRANA CATALOG ====================
+// ==================== DEFAULT KIRANA CATALOG ====================
 
 List<KiranaItem> defaultKiranaCatalog() => [
-      KiranaItem(
-          id: '1',
-          name: 'Sugar',
-          aliases: ['sugar', 'cheeni', 'chini', 'shakkar', 'चीनी', 'शक्कर'],
-          unit: 'kg',
-          rate: 44),
-      KiranaItem(
-          id: '2',
-          name: 'Wheat Flour (Atta)',
-          aliases: ['wheat flour', 'flour', 'atta', 'aata', 'आटा'],
-          unit: 'kg',
-          rate: 36),
-      KiranaItem(
-          id: '3',
-          name: 'Rice',
-          aliases: ['rice', 'basmati', 'chawal', 'चावल'],
-          unit: 'kg',
-          rate: 65),
-      KiranaItem(
-          id: '4',
-          name: 'Toor Dal',
-          aliases: [
-            'toor dal',
-            'tuar dal',
-            'arhar dal',
-            'arhar',
-            'toor',
-            'dal',
-            'तुअर दाल',
-            'अरहर दाल'
-          ],
-          unit: 'kg',
-          rate: 160),
-      KiranaItem(
-          id: '5',
-          name: 'Moong Dal',
-          aliases: ['moong dal', 'moong', 'मूंग दाल', 'मूंग'],
-          unit: 'kg',
-          rate: 130),
-      KiranaItem(
-          id: '6',
-          name: 'Mustard Oil',
-          aliases: [
-            'mustard oil',
-            'sarson oil',
-            'sarson tel',
-            'sarso tel',
-            'oil',
-            'tel',
-            'सरसों तेल',
-            'तेल'
-          ],
-          unit: 'litre',
-          rate: 155),
-      KiranaItem(
-          id: '7',
-          name: 'Refined Oil',
-          aliases: [
-            'refined oil',
-            'refined',
-            'fortune oil',
-            'रिफाइंड',
-            'रिफाइंड तेल'
-          ],
-          unit: 'litre',
-          rate: 135),
-      KiranaItem(
-          id: '8',
-          name: 'Cumin Seeds (Jeera)',
-          aliases: ['cumin', 'cumin seeds', 'jeera', 'jira', 'जीरा'],
-          unit: 'kg',
-          rate: 420),
-      KiranaItem(
-          id: '9',
-          name: 'Turmeric Powder',
-          aliases: ['turmeric', 'turmeric powder', 'haldi', 'हल्दी'],
-          unit: 'kg',
-          rate: 260),
-      KiranaItem(
-          id: '10',
-          name: 'Red Chilli Powder',
-          aliases: [
-            'chilli',
-            'chili',
-            'red chilli',
-            'mirch',
-            'mirchi',
-            'lal mirch',
-            'लाल मिर्च',
-            'मिर्च'
-          ],
-          unit: 'kg',
-          rate: 320),
-      KiranaItem(
-          id: '11',
-          name: 'Coriander Powder',
-          aliases: [
-            'coriander',
-            'coriander powder',
-            'dhaniya',
-            'dhania',
-            'धनिया'
-          ],
-          unit: 'kg',
-          rate: 220),
-      KiranaItem(
-          id: '12',
-          name: 'Salt (Tata)',
-          aliases: ['salt', 'tata salt', 'namak', 'नमक', 'टाटा नमक'],
-          unit: 'packet',
-          rate: 28),
-      KiranaItem(
-          id: '13',
-          name: 'Tea Leaves',
-          aliases: [
-            'tea',
-            'tea leaves',
-            'chai',
-            'chai patti',
-            'चाय पत्ती',
-            'चाय'
-          ],
-          unit: 'kg',
-          rate: 460),
-      KiranaItem(
-          id: '14',
-          name: 'Maggi Noodles',
-          aliases: ['maggi', 'maggie', 'noodles', 'मैगी'],
-          unit: 'packet',
-          rate: 14),
-      KiranaItem(
-          id: '15',
-          name: 'Parle-G Biscuit',
-          aliases: ['biscuit', 'parle g', 'parle-g', 'बिस्किट', 'पार्ले जी'],
-          unit: 'packet',
-          rate: 10),
-      KiranaItem(
-          id: '16',
-          name: 'Milk',
-          aliases: ['milk', 'amul milk', 'doodh', 'dudh', 'दूध'],
-          unit: 'litre',
-          rate: 66),
-      KiranaItem(
-          id: '17',
-          name: 'Gram Flour (Besan)',
-          aliases: ['gram flour', 'besan', 'बेसन'],
-          unit: 'kg',
-          rate: 95),
-      KiranaItem(
-          id: '18',
-          name: 'Flattened Rice (Poha)',
-          aliases: ['flattened rice', 'poha', 'पोहा'],
-          unit: 'kg',
-          rate: 55),
-      KiranaItem(
-          id: '19',
-          name: 'Bath Soap',
-          aliases: ['soap', 'bath soap', 'sabun', 'lux', 'lifebuoy', 'साबुन'],
-          unit: 'piece',
-          rate: 35),
-      KiranaItem(
-          id: '20',
-          name: 'Detergent Powder',
-          aliases: [
-            'detergent',
-            'washing powder',
-            'surf',
-            'surf excel',
-            'सर्फ',
-            'डिटर्जेंट'
-          ],
-          unit: 'kg',
-          rate: 140),
+      KiranaItem(id: '1', name: 'Sugar', aliases: ['sugar', 'cheeni', 'chini', 'shakkar', 'चीनी', 'शक्कर'], unit: 'kg', rate: 44),
+      KiranaItem(id: '2', name: 'Wheat Flour (Atta)', aliases: ['wheat flour', 'flour', 'atta', 'aata', 'आटा'], unit: 'kg', rate: 36),
+      KiranaItem(id: '3', name: 'Rice', aliases: ['rice', 'basmati', 'chawal', 'चावल'], unit: 'kg', rate: 65),
+      KiranaItem(id: '4', name: 'Toor Dal', aliases: ['toor dal', 'tuar dal', 'arhar dal', 'arhar', 'toor', 'dal', 'तुअर दाल', 'अरहर दाल'], unit: 'kg', rate: 160),
+      KiranaItem(id: '5', name: 'Moong Dal', aliases: ['moong dal', 'moong', 'मूंग दाल', 'मूंग'], unit: 'kg', rate: 130),
+      KiranaItem(id: '6', name: 'Mustard Oil', aliases: ['mustard oil', 'sarson oil', 'sarson tel', 'sarso tel', 'oil', 'tel', 'सरसों तेल', 'तेल'], unit: 'litre', rate: 155),
+      KiranaItem(id: '7', name: 'Refined Oil', aliases: ['refined oil', 'refined', 'fortune oil', 'रिफाइंड', 'रिफाइंड तेल'], unit: 'litre', rate: 135),
+      KiranaItem(id: '8', name: 'Cumin Seeds (Jeera)', aliases: ['cumin', 'cumin seeds', 'jeera', 'jira', 'जीरा'], unit: 'kg', rate: 420),
+      KiranaItem(id: '9', name: 'Turmeric Powder', aliases: ['turmeric', 'turmeric powder', 'haldi', 'हल्दी'], unit: 'kg', rate: 260),
+      KiranaItem(id: '10', name: 'Red Chilli Powder', aliases: ['chilli', 'chili', 'red chilli', 'mirch', 'mirchi', 'lal mirch', 'लाल मिर्च', 'मिर्च'], unit: 'kg', rate: 320),
+      KiranaItem(id: '11', name: 'Coriander Powder', aliases: ['coriander', 'coriander powder', 'dhaniya', 'dhania', 'धनिया'], unit: 'kg', rate: 220),
+      KiranaItem(id: '12', name: 'Salt (Tata)', aliases: ['salt', 'tata salt', 'namak', 'नमक', 'टाटा नमक'], unit: 'packet', rate: 28),
+      KiranaItem(id: '13', name: 'Tea Leaves', aliases: ['tea', 'tea leaves', 'chai', 'chai patti', 'चाय पत्ती', 'चाय'], unit: 'kg', rate: 460),
+      KiranaItem(id: '14', name: 'Maggi Noodles', aliases: ['maggi', 'maggie', 'noodles', 'मैगी'], unit: 'packet', rate: 14),
+      KiranaItem(id: '15', name: 'Parle-G Biscuit', aliases: ['biscuit', 'parle g', 'parle-g', 'बिस्किट', 'पार्ले जी'], unit: 'packet', rate: 10),
+      KiranaItem(id: '16', name: 'Milk', aliases: ['milk', 'amul milk', 'doodh', 'dudh', 'दूध'], unit: 'litre', rate: 66),
+      KiranaItem(id: '17', name: 'Gram Flour (Besan)', aliases: ['gram flour', 'besan', 'बेसन'], unit: 'kg', rate: 95),
+      KiranaItem(id: '18', name: 'Flattened Rice (Poha)', aliases: ['flattened rice', 'poha', 'पोहा'], unit: 'kg', rate: 55),
+      KiranaItem(id: '19', name: 'Bath Soap', aliases: ['soap', 'bath soap', 'sabun', 'lux', 'lifebuoy', 'साबुन'], unit: 'piece', rate: 35),
+      KiranaItem(id: '20', name: 'Detergent Powder', aliases: ['detergent', 'washing powder', 'surf', 'surf excel', 'सर्फ', 'डिटर्जेंट'], unit: 'kg', rate: 140),
     ];
 
 // ==================== OFFLINE VOICE PARSER ====================
@@ -526,42 +345,19 @@ List<KiranaItem> defaultKiranaCatalog() => [
 class KiranaVoiceParser {
   static String _normalizeText(String input) {
     String text = input.toLowerCase().trim();
-
-    // Convert Hindi numerals to ASCII digits
-    const hindiDigits = {
-      '०': '0',
-      '१': '1',
-      '२': '2',
-      '३': '3',
-      '४': '4',
-      '५': '5',
-      '६': '6',
-      '७': '7',
-      '८': '8',
-      '९': '9',
-    };
+    const hindiDigits = {'०': '0', '१': '1', '२': '2', '३': '3', '४': '4', '५': '5', '६': '6', '७': '7', '८': '8', '९': '9'};
     hindiDigits.forEach((k, v) => text = text.replaceAll(k, v));
 
-    // Normalize fractions and number words (English + Hinglish + Hindi speech tokens)
     final replacements = <RegExp, String>{
       RegExp(r'(?:^|\s)(dhai|ढाई)\s*(kilo|kg|किलो)(?=\s|$)'): ' 2.5 kg ',
       RegExp(r'(?:^|\s)(dedh|डेढ़|डेढ)\s*(kilo|kg|किलो)(?=\s|$)'): ' 1.5 kg ',
-      RegExp(r'(?:^|\s)(paun|pauna|पौन|पौना)\s*(kilo|kg|किलो)(?=\s|$)'):
-          ' 0.75 kg ',
-      RegExp(r'(?:^|\s)(half|aadha|adha|आधा|आधी)\s*(kilo|kg|किलो)(?=\s|$)'):
-          ' 0.5 kg ',
-      RegExp(
-              r'(?:^|\s)(quarter\s*kilo|quarter\s*kg|ek\s*paav|ek\s*pav|paav|pav|एक\s*पाव|पाव)(?=\s|$)'):
-          ' 0.25 kg ',
-      RegExp(
-              r'(?:^|\s)(half|aadha|adha|आधा|आधी)\s*(litre|liter|ltr|लीटर|लिटर)(?=\s|$)'):
-          ' 0.5 litre ',
-      RegExp(r'(?:^|\s)(dedh|डेढ़|डेढ)\s*(litre|liter|ltr|लीटर|लिटर)(?=\s|$)'):
-          ' 1.5 litre ',
-      RegExp(r'(?:^|\s)(half|aadha|आधा)\s*(dozen|darjan|दर्जन)(?=\s|$)'):
-          ' 6 piece ',
-      RegExp(r'(?:^|\s)(one|ek|एक)\s*(dozen|darjan|दर्जन)(?=\s|$)'):
-          ' 12 piece ',
+      RegExp(r'(?:^|\s)(paun|pauna|पौन|पौना)\s*(kilo|kg|किलो)(?=\s|$)'): ' 0.75 kg ',
+      RegExp(r'(?:^|\s)(half|aadha|adha|आधा|आधी)\s*(kilo|kg|किलो)(?=\s|$)'): ' 0.5 kg ',
+      RegExp(r'(?:^|\s)(quarter\s*kilo|quarter\s*kg|ek\s*paav|ek\s*pav|paav|pav|एक\s*पाव|पाव)(?=\s|$)'): ' 0.25 kg ',
+      RegExp(r'(?:^|\s)(half|aadha|adha|आधा|आधी)\s*(litre|liter|ltr|लीटर|लिटर)(?=\s|$)'): ' 0.5 litre ',
+      RegExp(r'(?:^|\s)(dedh|डेढ़|डेढ)\s*(litre|liter|ltr|लीटर|लिटर)(?=\s|$)'): ' 1.5 litre ',
+      RegExp(r'(?:^|\s)(half|aadha|आधा)\s*(dozen|darjan|दर्जन)(?=\s|$)'): ' 6 piece ',
+      RegExp(r'(?:^|\s)(one|ek|एक)\s*(dozen|darjan|दर्जन)(?=\s|$)'): ' 12 piece ',
       RegExp(r'(?:^|\s)(half|aadha|adha|आधा)(?=\s|$)'): ' 0.5 ',
       RegExp(r'(?:^|\s)(one|ek|एक)(?=\s|$)'): ' 1 ',
       RegExp(r'(?:^|\s)(two|do|दो)(?=\s|$)'): ' 2 ',
@@ -574,60 +370,41 @@ class KiranaVoiceParser {
       RegExp(r'(?:^|\s)(nine|nau|नौ)(?=\s|$)'): ' 9 ',
       RegExp(r'(?:^|\s)(ten|das|दस)(?=\s|$)'): ' 10 ',
     };
-
-    replacements.forEach((pattern, rep) {
-      text = text.replaceAll(pattern, rep);
-    });
-
-    text = text.replaceAll(RegExp(r'\s+'), ' ').trim();
-    return text;
+    replacements.forEach((pattern, rep) => text = text.replaceAll(pattern, rep));
+    return text.replaceAll(RegExp(r'\s+'), ' ').trim();
   }
 
   static List<BillLine> parse(String rawSpeech, List<KiranaItem> catalog) {
     final normalized = _normalizeText(rawSpeech);
     if (normalized.isEmpty) return [];
 
-    // Split on explicit separators
     final roughParts = normalized
         .split(RegExp(r',|\n|।|\s+(?:and|aur|और)\s+'))
         .map((e) => e.trim())
         .where((e) => e.isNotEmpty)
         .toList();
 
-    // Also split continuous phrases starting with a currency/quantity marker
     final List<String> segments = [];
     final boundaryRegex = RegExp(
       r'(?=(?:^|\s)(?:₹\s*\d|rs\.?\s*\d|\d+(?:\.\d+)?\s*(?:kg|kilo|किलो|gm|gram|g|ग्राम|litre|liter|ltr|लीटर|ml|packet|pkt|पैकेट|piece|pcs|pc|पीस|rupaye|rupee|rupees|rs|रुपये|रुपए|₹)(?:\s|$)))',
     );
-
     for (final part in roughParts) {
-      final subParts = part
-          .split(boundaryRegex)
-          .map((e) => e.trim())
-          .where((e) => e.isNotEmpty);
-      segments.addAll(subParts);
+      segments.addAll(part.split(boundaryRegex).map((e) => e.trim()).where((e) => e.isNotEmpty));
     }
 
     final List<BillLine> results = [];
-
     for (final seg in segments) {
-      // 1. Check amount-based order: "50 rupees turmeric", "₹50 oil", "50 ka haldi"
       final rupeeMatch = RegExp(
         r'(?:(?:₹|rs\.?)\s*(\d+(?:\.\d+)?)|(\d+(?:\.\d+)?)\s*(?:rupaye|rupee|rupees|rs\.?|रुपये|रुपए|₹|ka|ki|ke|का|की|के)(?:\s|$))',
       ).firstMatch(seg);
 
       if (rupeeMatch != null) {
-        final amountStr = rupeeMatch.group(1) ?? rupeeMatch.group(2) ?? '0';
-        final amount = double.tryParse(amountStr) ?? 0.0;
+        final amount = double.tryParse(rupeeMatch.group(1) ?? rupeeMatch.group(2) ?? '0') ?? 0.0;
         final itemQuery = seg
             .replaceFirst(rupeeMatch.group(0)!, ' ')
-            .replaceAll(
-                RegExp(
-                    r'(?:^|\s)(?:worth|of|for|ka|ki|ke|wala|wali|का|की|के)(?=\s|$)'),
-                ' ')
+            .replaceAll(RegExp(r'(?:^|\s)(?:worth|of|for|ka|ki|ke|wala|wali|का|की|के)(?=\s|$)'), ' ')
             .replaceAll(RegExp(r'\s+'), ' ')
             .trim();
-
         if (amount > 0 && itemQuery.isNotEmpty) {
           final matched = _findBestItem(itemQuery, catalog);
           results.add(BillLine(
@@ -643,7 +420,6 @@ class KiranaVoiceParser {
         continue;
       }
 
-      // 2. Check quantity + unit order: "2 kg sugar", "250 gm cumin"
       final qtyMatch = RegExp(
         r'(\d+(?:\.\d+)?)\s*(kg|kilo|किलो|gm|gram|g|ग्राम|litre|liter|ltr|लीटर|ml|packet|pkt|पैकेट|piece|pcs|pc|पीस)?(?=\s|$)',
       ).firstMatch(seg);
@@ -661,43 +437,24 @@ class KiranaVoiceParser {
             .replaceAll(RegExp(r'\s+'), ' ')
             .trim();
       }
-
       if (itemQuery.isEmpty) continue;
 
       final matched = _findBestItem(itemQuery, catalog);
-
       if (matched != null) {
         double finalQty = qty;
         String finalUnit = matched.unit;
-
         if (spokenUnit == 'gm' && matched.unit == 'kg') {
           finalQty = qty / 1000.0;
         } else if (spokenUnit == 'ml' && matched.unit == 'litre') {
           finalQty = qty / 1000.0;
-        } else if (spokenUnit != null &&
-            spokenUnit != 'gm' &&
-            spokenUnit != 'ml') {
+        } else if (spokenUnit != null && spokenUnit != 'gm' && spokenUnit != 'ml') {
           finalUnit = spokenUnit;
         }
-
-        results.add(BillLine(
-          name: matched.name,
-          qty: finalQty,
-          unit: finalUnit,
-          rate: matched.rate,
-          isUnknown: false,
-        ));
+        results.add(BillLine(name: matched.name, qty: finalQty, unit: finalUnit, rate: matched.rate));
       } else {
-        results.add(BillLine(
-          name: _capitalize(itemQuery),
-          qty: qty,
-          unit: spokenUnit ?? 'piece',
-          rate: 0.0,
-          isUnknown: true,
-        ));
+        results.add(BillLine(name: _capitalize(itemQuery), qty: qty, unit: spokenUnit ?? 'piece', rate: 0.0, isUnknown: true));
       }
     }
-
     return results;
   }
 
@@ -715,18 +472,12 @@ class KiranaVoiceParser {
   static KiranaItem? _findBestItem(String query, List<KiranaItem> catalog) {
     final q = query.toLowerCase().trim();
     if (q.isEmpty) return null;
-
     KiranaItem? bestMatch;
     int bestScore = 0;
 
     for (final item in catalog) {
       final baseName = item.name.split('(').first.trim().toLowerCase();
-      final candidates = <String>{
-        item.name.toLowerCase(),
-        baseName,
-        ...item.aliases.map((a) => a.toLowerCase().trim()),
-      }.where((s) => s.isNotEmpty);
-
+      final candidates = <String>{item.name.toLowerCase(), baseName, ...item.aliases.map((a) => a.toLowerCase().trim())}.where((s) => s.isNotEmpty);
       for (final c in candidates) {
         if (c == q) return item;
         if (q.contains(c) || c.contains(q)) {
@@ -738,15 +489,11 @@ class KiranaVoiceParser {
         }
       }
     }
-
     if (bestMatch != null) return bestMatch;
 
-    // Fallback: token overlap matching
     final qWords = q.split(' ').where((w) => w.length >= 2).toSet();
     for (final item in catalog) {
-      final haystack = '${item.name} ${item.aliases.join(" ")}'
-          .toLowerCase()
-          .split(RegExp(r'[\s()]+'));
+      final haystack = '${item.name} ${item.aliases.join(" ")}'.toLowerCase().split(RegExp(r'[\s()]+'));
       final overlap = qWords.where((w) => haystack.contains(w)).length;
       if (overlap > bestScore) {
         bestScore = overlap;
@@ -756,13 +503,8 @@ class KiranaVoiceParser {
     return bestMatch;
   }
 
-  static String _capitalize(String s) {
-    if (s.isEmpty) return s;
-    return s
-        .split(' ')
-        .map((w) => w.isEmpty ? w : w[0].toUpperCase() + w.substring(1))
-        .join(' ');
-  }
+  static String _capitalize(String s) =>
+      s.isEmpty ? s : s.split(' ').map((w) => w.isEmpty ? w : w[0].toUpperCase() + w.substring(1)).join(' ');
 }
 
 // ==================== GEMINI AI VOICE PARSER ====================
@@ -775,18 +517,12 @@ class GeminiVoiceService {
     required String model,
   }) async {
     final compactCatalog = catalog
-        .map((e) => {
-              'name': e.name,
-              'aliases': e.aliases.take(6).toList(),
-              'unit': e.unit,
-              'rate': e.rate,
-            })
+        .map((e) => {'name': e.name, 'aliases': e.aliases.take(6).toList(), 'unit': e.unit, 'rate': e.rate})
         .toList();
 
     final prompt = '''
 You are a grocery store billing parser for an Indian kirana shop.
 Convert the spoken order into a JSON array of bill items using the provided Master Rate List.
-
 Rules:
 1. Understand English, Hinglish, and Hindi fractions (half kg = 0.5 kg, quarter/paav = 0.25 kg, dedh = 1.5, dhai = 2.5, paun = 0.75, dozen = 12 piece).
 2. Convert gm to kg and ml to litre if the catalog unit is kg or litre.
@@ -794,19 +530,19 @@ Rules:
 4. Match items against the catalog using name or aliases. Keep the catalog's English "name", "unit", and "rate".
 5. If an item is not in the catalog, set "isUnknown": true, "rate": 0, and translate/capitalize its name in English.
 6. Return ONLY a valid JSON array with no extra text.
-
 Schema per object:
 {"name": string, "qty": number, "unit": string, "rate": number, "isAmountBased": boolean, "fixedAmount": number|null, "isUnknown": boolean}
-
 Master Rate List:
 ${jsonEncode(compactCatalog)}
-
 Spoken Order:
 "$spokenText"
 ''';
 
-    final uri = Uri.parse(
-      'https://generativelanguage.googleapis.com/v1beta/models/${model.trim()}:generateContent?key=${apiKey.trim()}',
+    final uri = Uri(
+      scheme: 'https',
+      host: 'generativelanguage' '.googleapis' '.com',
+      path: '/v1beta/models/${model.trim()}:generateContent',
+      query: 'key=${Uri.encodeQueryComponent(apiKey.trim())}',
     );
 
     final response = await http
@@ -821,26 +557,18 @@ Spoken Order:
                 ]
               }
             ],
-            'generationConfig': {
-              'temperature': 0.1,
-              'responseMimeType': 'application/json',
-            }
+            'generationConfig': {'temperature': 0.1, 'responseMimeType': 'application/json'}
           }),
         )
         .timeout(const Duration(seconds: 15));
 
-    if (response.statusCode != 200) {
-      throw Exception('Gemini API error (${response.statusCode})');
-    }
+    if (response.statusCode != 200) throw Exception('Gemini API error (${response.statusCode})');
 
     final decoded = jsonDecode(response.body) as Map<String, dynamic>;
     final candidates = decoded['candidates'] as List?;
-    if (candidates == null || candidates.isEmpty) {
-      throw Exception('Empty AI response');
-    }
+    if (candidates == null || candidates.isEmpty) throw Exception('Empty AI response');
 
-    String rawText =
-        candidates[0]['content']['parts'][0]['text']?.toString() ?? '[]';
+    String rawText = candidates[0]['content']['parts'][0]['text']?.toString() ?? '[]';
     rawText = rawText
         .replaceAll(RegExp(r'^```json\s*'), '')
         .replaceAll(RegExp(r'^```\s*'), '')
@@ -848,9 +576,7 @@ Spoken Order:
         .trim();
 
     final parsedList = jsonDecode(rawText) as List;
-    return parsedList
-        .map((e) => BillLine.fromJson(Map<String, dynamic>.from(e)))
-        .toList();
+    return parsedList.map((e) => BillLine.fromJson(Map<String, dynamic>.from(e))).toList();
   }
 }
 
@@ -858,14 +584,9 @@ Spoken Order:
 
 class CsvCatalogHelper {
   static String exportToCsv(List<KiranaItem> catalog) {
-    final sb = StringBuffer();
-    sb.writeln('Name,Aliases,Unit,Rate');
+    final sb = StringBuffer()..writeln('Name,Aliases,Unit,Rate');
     for (final item in catalog) {
-      final name = _escapeCsv(item.name);
-      final aliases = _escapeCsv(item.aliases.join('|'));
-      final unit = _escapeCsv(item.unit);
-      final rate = fmtMoney(item.rate);
-      sb.writeln('$name,$aliases,$unit,$rate');
+      sb.writeln('${_escapeCsv(item.name)},${_escapeCsv(item.aliases.join('|'))},${_escapeCsv(item.unit)},${fmtMoney(item.rate)}');
     }
     return sb.toString();
   }
@@ -881,7 +602,6 @@ class CsvCatalogHelper {
     final List<String> fields = [];
     final sb = StringBuffer();
     bool inQuotes = false;
-
     for (int i = 0; i < line.length; i++) {
       final ch = line[i];
       if (ch == '"') {
@@ -911,19 +631,9 @@ class CsvCatalogHelper {
     return 'kg';
   }
 
-  static ({int added, int updated, int skipped}) mergeCsvIntoCatalog(
-    String csvText,
-    List<KiranaItem> catalog,
-  ) {
-    final lines = csvText
-        .split(RegExp(r'\r?\n'))
-        .map((l) => l.trim())
-        .where((l) => l.isNotEmpty)
-        .toList();
-
-    int added = 0;
-    int updated = 0;
-    int skipped = 0;
+  static ({int added, int updated, int skipped}) mergeCsvIntoCatalog(String csvText, List<KiranaItem> catalog) {
+    final lines = csvText.split(RegExp(r'\r?\n')).map((l) => l.trim()).where((l) => l.isNotEmpty).toList();
+    int added = 0, updated = 0, skipped = 0;
 
     for (int i = 0; i < lines.length; i++) {
       final cols = _parseCsvLine(lines[i]);
@@ -931,26 +641,12 @@ class CsvCatalogHelper {
         skipped++;
         continue;
       }
-
-      // Skip header row
       if (i == 0 && cols[0].toLowerCase() == 'name') continue;
 
-      String name;
-      String aliasStr = '';
-      String unitRaw;
-      String rateRaw;
-
-      if (cols.length >= 4) {
-        name = cols[0].trim();
-        aliasStr = cols[1].trim();
-        unitRaw = cols[2].trim();
-        rateRaw = cols[3].trim();
-      } else {
-        // Allow compact 3-column CSV: Name,Unit,Rate
-        name = cols[0].trim();
-        unitRaw = cols[1].trim();
-        rateRaw = cols[2].trim();
-      }
+      final name = cols[0].trim();
+      final aliasStr = cols.length >= 4 ? cols[1].trim() : '';
+      final unitRaw = cols.length >= 4 ? cols[2].trim() : cols[1].trim();
+      final rateRaw = cols.length >= 4 ? cols[3].trim() : cols[2].trim();
 
       final rate = double.tryParse(rateRaw.replaceAll(RegExp(r'[^0-9.]'), ''));
       if (name.isEmpty || rate == null || rate <= 0) {
@@ -959,24 +655,14 @@ class CsvCatalogHelper {
       }
 
       final unit = _normalizeUnit(unitRaw);
-      final aliases = aliasStr
-          .split(RegExp(r'[|;]'))
-          .map((e) => e.trim())
-          .where((e) => e.isNotEmpty)
-          .toList();
-
-      final existingIndex = catalog
-          .indexWhere((item) => item.name.toLowerCase() == name.toLowerCase());
+      final aliases = aliasStr.split(RegExp(r'[|;]')).map((e) => e.trim()).where((e) => e.isNotEmpty).toList();
+      final existingIndex = catalog.indexWhere((item) => item.name.toLowerCase() == name.toLowerCase());
 
       if (existingIndex >= 0) {
         catalog[existingIndex].unit = unit;
         catalog[existingIndex].rate = rate;
         if (aliases.isNotEmpty) {
-          final merged = <String>{
-            ...catalog[existingIndex].aliases,
-            ...aliases
-          };
-          catalog[existingIndex].aliases = merged.toList();
+          catalog[existingIndex].aliases = <String>{...catalog[existingIndex].aliases, ...aliases}.toList();
         }
         updated++;
       } else {
@@ -990,7 +676,6 @@ class CsvCatalogHelper {
         added++;
       }
     }
-
     return (added: added, updated: updated, skipped: skipped);
   }
 }
@@ -999,14 +684,9 @@ class CsvCatalogHelper {
 
 class ThermalPrinterService {
   static Future<bool> requestBluetoothPermissions() async {
-    final statuses = await [
-      Permission.bluetoothConnect,
-      Permission.bluetoothScan,
-    ].request();
-    final connectGranted =
-        statuses[Permission.bluetoothConnect]?.isGranted ?? true;
-    final scanGranted = statuses[Permission.bluetoothScan]?.isGranted ?? true;
-    return connectGranted && scanGranted;
+    final statuses = await [Permission.bluetoothConnect, Permission.bluetoothScan].request();
+    return (statuses[Permission.bluetoothConnect]?.isGranted ?? true) &&
+        (statuses[Permission.bluetoothScan]?.isGranted ?? true);
   }
 
   static Future<List<BluetoothInfo>> getPairedDevices() async {
@@ -1014,91 +694,56 @@ class ThermalPrinterService {
     return PrintBluetoothThermal.pairedBluetooths;
   }
 
-  static Future<bool> isConnected() async {
-    return PrintBluetoothThermal.connectionStatus;
-  }
+  static Future<bool> isConnected() => PrintBluetoothThermal.connectionStatus;
 
   static Future<bool> connect(String macAddress) async {
     await requestBluetoothPermissions();
     return PrintBluetoothThermal.connect(macPrinterAddress: macAddress);
   }
 
-  static Future<bool> disconnect() async {
-    return PrintBluetoothThermal.disconnect;
-  }
+  static Future<bool> disconnect() => PrintBluetoothThermal.disconnect;
 
   static Future<bool> printBill(SavedBill bill, AppSettings settings) async {
-    final connected = await isConnected();
-    if (!connected) return false;
-
+    if (!await isConnected()) return false;
     final profile = await CapabilityProfile.load();
-    final generator = Generator(
-      settings.paperWidth == 80 ? PaperSize.mm80 : PaperSize.mm58,
-      profile,
-    );
+    final generator = Generator(settings.paperWidth == 80 ? PaperSize.mm80 : PaperSize.mm58, profile);
     List<int> bytes = [];
 
     bytes += generator.text(
       sanitizeForThermalPrinter(settings.shopName),
-      styles: const PosStyles(
-        align: PosAlign.center,
-        bold: true,
-        height: PosTextSize.size2,
-        width: PosTextSize.size1,
-      ),
+      styles: const PosStyles(align: PosAlign.center, bold: true, height: PosTextSize.size2, width: PosTextSize.size1),
     );
     if (settings.shopAddress.trim().isNotEmpty) {
-      bytes += generator.text(
-        sanitizeForThermalPrinter(settings.shopAddress),
-        styles: const PosStyles(align: PosAlign.center),
-      );
+      bytes += generator.text(sanitizeForThermalPrinter(settings.shopAddress), styles: const PosStyles(align: PosAlign.center));
     }
     if (settings.shopPhone.trim().isNotEmpty) {
-      bytes += generator.text(
-        'Ph: ${sanitizeForThermalPrinter(settings.shopPhone)}',
-        styles: const PosStyles(align: PosAlign.center),
-      );
+      bytes += generator.text('Ph: ${sanitizeForThermalPrinter(settings.shopPhone)}', styles: const PosStyles(align: PosAlign.center));
     }
 
     bytes += generator.hr();
-    bytes += generator.text('Bill: ${bill.id}${fmtDateTime(bill.createdAt)}');
+    bytes += generator.text('Bill: ${bill.id}  ${fmtDateTime(bill.createdAt)}');
     if (bill.customerName != null && bill.customerName!.trim().isNotEmpty) {
-      bytes += generator.text(
-        'Customer: ${sanitizeForThermalPrinter(bill.customerName!)}',
-      );
+      bytes += generator.text('Customer: ${sanitizeForThermalPrinter(bill.customerName!)}');
     }
     bytes += generator.text('Mode: ${bill.paymentMode}');
     bytes += generator.hr();
 
-    // Column widths must sum to 12
     bytes += generator.row([
       PosColumn(text: 'Item', width: 5, styles: const PosStyles(bold: true)),
       PosColumn(text: 'Qty', width: 3, styles: const PosStyles(bold: true)),
-      PosColumn(
-        text: 'Amt',
-        width: 4,
-        styles: const PosStyles(align: PosAlign.right, bold: true),
-      ),
+      PosColumn(text: 'Amt', width: 4, styles: const PosStyles(align: PosAlign.right, bold: true)),
     ]);
     bytes += generator.hr();
 
     final maxNameLen = settings.paperWidth == 80 ? 22 : 13;
     for (final line in bill.items) {
       final cleanName = sanitizeForThermalPrinter(line.name);
-      final shortName = cleanName.length > maxNameLen
-          ? '${cleanName.substring(0, maxNameLen - 1)}.'
-          : cleanName;
-      final qtyStr = sanitizeForThermalPrinter(
-        line.isAmountBased ? 'Amt' : line.qtyDisplay,
-      );
+      final shortName = cleanName.length > maxNameLen ? '${cleanName.substring(0, maxNameLen - 1)}.' : cleanName;
+      final qtyStr = sanitizeForThermalPrinter(line.isAmountBased ? 'Amt' : line.qtyDisplay);
       bytes += generator.row([
         PosColumn(text: shortName, width: 5),
         PosColumn(text: qtyStr, width: 3),
-        PosColumn(
-          text: 'Rs.${fmtMoney(line.total)}',
-          width: 4,
-          styles: const PosStyles(align: PosAlign.right),
-        ),
+        PosColumn(text: 'Rs.${fmtMoney(line.total)}', width: 4, styles: const PosStyles(align: PosAlign.right)),
       ]);
     }
 
@@ -1106,78 +751,49 @@ class ThermalPrinterService {
     if (bill.discount > 0 || bill.roundOff != 0) {
       bytes += generator.row([
         PosColumn(text: 'Subtotal', width: 7),
-        PosColumn(
-          text: 'Rs.${fmtMoney(bill.subtotal)}',
-          width: 5,
-          styles: const PosStyles(align: PosAlign.right),
-        ),
+        PosColumn(text: 'Rs.${fmtMoney(bill.subtotal)}', width: 5, styles: const PosStyles(align: PosAlign.right)),
       ]);
     }
     if (bill.discount > 0) {
       bytes += generator.row([
         PosColumn(text: 'Discount', width: 7),
-        PosColumn(
-          text: '-Rs.${fmtMoney(bill.discount)}',
-          width: 5,
-          styles: const PosStyles(align: PosAlign.right),
-        ),
+        PosColumn(text: '-Rs.${fmtMoney(bill.discount)}', width: 5, styles: const PosStyles(align: PosAlign.right)),
       ]);
     }
     if (bill.roundOff != 0) {
       final sign = bill.roundOff > 0 ? '+' : '';
       bytes += generator.row([
         PosColumn(text: 'Round Off', width: 7),
-        PosColumn(
-          text: '$sign${bill.roundOff.toStringAsFixed(2)}',
-          width: 5,
-          styles: const PosStyles(align: PosAlign.right),
-        ),
+        PosColumn(text: '$sign${bill.roundOff.toStringAsFixed(2)}', width: 5, styles: const PosStyles(align: PosAlign.right)),
       ]);
     }
-
     bytes += generator.row([
-      PosColumn(
-        text: 'TOTAL',
-        width: 6,
-        styles: const PosStyles(bold: true, height: PosTextSize.size2),
-      ),
-      PosColumn(
-        text: 'Rs.${fmtMoney(bill.total)}',
-        width: 6,
-        styles: const PosStyles(
-          align: PosAlign.right,
-          bold: true,
-          height: PosTextSize.size2,
-        ),
-      ),
+      PosColumn(text: 'TOTAL', width: 6, styles: const PosStyles(bold: true, height: PosTextSize.size2)),
+      PosColumn(text: 'Rs.${fmtMoney(bill.total)}', width: 6, styles: const PosStyles(align: PosAlign.right, bold: true, height: PosTextSize.size2)),
     ]);
 
     bytes += generator.hr();
-    bytes += generator.text(
-      'Thank you! Visit again.',
-      styles: const PosStyles(align: PosAlign.center),
-    );
+    bytes += generator.text('Thank you! Visit again.', styles: const PosStyles(align: PosAlign.center));
     bytes += generator.feed(3);
     bytes += generator.cut();
-
     return PrintBluetoothThermal.writeBytes(bytes);
   }
 
-  static Future<bool> printTestReceipt(AppSettings settings) async {
-    final testBill = SavedBill(
-      id: 'TEST-01',
-      createdAt: DateTime.now(),
-      items: [
-        BillLine(name: 'Sugar', qty: 2, unit: 'kg', rate: 44),
-        BillLine(name: 'Mustard Oil', qty: 0.5, unit: 'litre', rate: 155),
-      ],
-      subtotal: 165.5,
-      roundOff: 0.5,
-      total: 166,
-      paymentMode: 'Cash',
-    );
-    return printBill(testBill, settings);
-  }
+  static Future<bool> printTestReceipt(AppSettings settings) => printBill(
+        SavedBill(
+          id: 'TEST-01',
+          createdAt: DateTime.now(),
+          items: [
+            BillLine(name: 'Sugar', qty: 2, unit: 'kg', rate: 44),
+            BillLine(name: 'Mustard Oil', qty: 0.5, unit: 'litre', rate: 155),
+          ],
+          subtotal: 165.5,
+          roundOff: 0.5,
+          total: 166,
+          paymentMode: 'Cash',
+        ),
+        settings,
+      );
 }
 
 // ==================== WHATSAPP HELPER ====================
@@ -1185,50 +801,31 @@ class ThermalPrinterService {
 class WhatsAppHelper {
   static String _cleanIndianPhone(String raw) {
     final digits = raw.replaceAll(RegExp(r'[^0-9]'), '');
-    if (digits.length == 10) return '91$digits';
-    return digits;
+    return digits.length == 10 ? '91$digits' : digits;
   }
 
-  static Future<bool> shareBill({
-    required SavedBill bill,
-    required AppSettings settings,
-    String? phone,
-  }) async {
-    final sb = StringBuffer();
-    sb.writeln('*${settings.shopName}*');
-    if (settings.shopAddress.trim().isNotEmpty) {
-      sb.writeln(settings.shopAddress);
-    }
-    sb.writeln('Bill No: ${bill.id} \vert{}${fmtDateTime(bill.createdAt)}');
-    if (bill.customerName != null && bill.customerName!.isNotEmpty) {
-      sb.writeln('Customer: ${bill.customerName}');
-    }
+  static Future<bool> shareBill({required SavedBill bill, required AppSettings settings, String? phone}) {
+    final sb = StringBuffer()..writeln('*${settings.shopName}*');
+    if (settings.shopAddress.trim().isNotEmpty) sb.writeln(settings.shopAddress);
+    sb.writeln('Bill No: ${bill.id} | ${fmtDateTime(bill.createdAt)}');
+    if (bill.customerName != null && bill.customerName!.isNotEmpty) sb.writeln('Customer: ${bill.customerName}');
     sb.writeln('----------------------------');
     for (int i = 0; i < bill.items.length; i++) {
       final line = bill.items[i];
-      sb.writeln(
-        '${i + 1}.${line.name} (${line.qtyDisplay}) = Rs.${fmtMoney(line.total)}',
-      );
+      sb.writeln('${i + 1}. ${line.name} (${line.qtyDisplay}) = Rs.${fmtMoney(line.total)}');
     }
     sb.writeln('----------------------------');
     if (bill.discount > 0) {
       sb.writeln('Subtotal: Rs.${fmtMoney(bill.subtotal)}');
       sb.writeln('Discount: -Rs.${fmtMoney(bill.discount)}');
     }
-    if (bill.roundOff != 0) {
-      final sign = bill.roundOff > 0 ? '+' : '';
-      sb.writeln('Round Off: $sign${bill.roundOff.toStringAsFixed(2)}');
-    }
+    if (bill.roundOff != 0) sb.writeln('Round Off: ${bill.roundOff > 0 ? '+' : ''}${bill.roundOff.toStringAsFixed(2)}');
     sb.writeln('*TOTAL: Rs.${fmtMoney(bill.total)}* (${bill.paymentMode})');
     sb.writeln('Thank you! Visit again.');
-
     return _launchWhatsApp(sb.toString(), phone: phone);
   }
 
-  static Future<bool> sendKhataReminder({
-    required CustomerKhata customer,
-    required AppSettings settings,
-  }) async {
+  static Future<bool> sendKhataReminder({required CustomerKhata customer, required AppSettings settings}) {
     final msg = 'Hello ${customer.name},\n'
         'This is a gentle reminder from *${settings.shopName}*.\n'
         'Your current pending Khata balance is *Rs.${fmtMoney(customer.balance)}*.\n'
@@ -1238,18 +835,19 @@ class WhatsAppHelper {
 
   static Future<bool> _launchWhatsApp(String text, {String? phone}) async {
     final cleanPhone = phone != null ? _cleanIndianPhone(phone) : '';
-    final url = cleanPhone.isNotEmpty
-        ? Uri.parse(
-            '[https://wa.me/$cleanPhone?text=$](https://wa.me/$cleanPhone?text=$){Uri.encodeComponent(text)}')
-        : Uri.parse('[https://wa.me/?text=$](https://wa.me/?text=$){Uri.encodeComponent(text)}');
-
+    final encodedText = Uri.encodeComponent(text);
+    final url = Uri(
+      scheme: 'https',
+      host: 'wa' '.me',
+      path: cleanPhone.isNotEmpty ? '/$cleanPhone' : '/',
+      query: 'text=$encodedText',
+    );
     if (await canLaunchUrl(url)) {
       return launchUrl(url, mode: LaunchMode.externalApplication);
     }
     return false;
   }
 }
-
 // ==================== MAIN APP SCREEN ====================
 
 class HomeScreen extends StatefulWidget {
@@ -1266,8 +864,6 @@ class _HomeScreenState extends State<HomeScreen> {
   static const _kSettingsKey = 'kirana_settings_v2';
 
   int _tabIndex = 0;
-
-  // Speech & Input
   final SpeechToText _speech = SpeechToText();
   bool _speechReady = false;
   bool _isListening = false;
@@ -1279,19 +875,16 @@ class _HomeScreenState extends State<HomeScreen> {
   final TextEditingController _rateSearchCtrl = TextEditingController();
   final TextEditingController _historySearchCtrl = TextEditingController();
 
-  // Persistent Data
   AppSettings _settings = AppSettings();
   List<KiranaItem> _catalog = [];
   List<BillLine> _currentBill = [];
   List<SavedBill> _history = [];
   List<CustomerKhata> _customers = [];
 
-  // Billing adjustments
   double _discountValue = 0.0;
   bool _discountIsPercent = false;
   bool _enableRoundOff = true;
 
-  // Bluetooth Printer State
   List<BluetoothInfo> _pairedPrinters = [];
   bool _printerConnected = false;
   String _connectedPrinterName = '';
@@ -1316,93 +909,50 @@ class _HomeScreenState extends State<HomeScreen> {
   void _showSnack(String message, {bool isError = false}) {
     if (!mounted) return;
     ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(message),
-        backgroundColor: isError ? Colors.red.shade700 : null,
-      ),
+      SnackBar(content: Text(message), backgroundColor: isError ? Colors.red.shade700 : null),
     );
   }
 
-  // ==================== STORAGE ====================
-
   Future<void> _loadAllData() async {
     final prefs = await SharedPreferences.getInstance();
-
     final settingsStr = prefs.getString(_kSettingsKey);
     final catStr = prefs.getString(_kCatalogKey);
     final histStr = prefs.getString(_kHistoryKey);
     final khataStr = prefs.getString(_kKhataKey);
-
     setState(() {
-      if (settingsStr != null) {
-        _settings = AppSettings.fromJson(
-            Map<String, dynamic>.from(jsonDecode(settingsStr)));
-      }
-      if (catStr != null) {
-        final decoded = jsonDecode(catStr) as List;
-        _catalog = decoded
-            .map((e) => KiranaItem.fromJson(Map<String, dynamic>.from(e)))
-            .toList();
-      } else {
-        _catalog = defaultKiranaCatalog();
-      }
+      if (settingsStr != null) _settings = AppSettings.fromJson(Map<String, dynamic>.from(jsonDecode(settingsStr)));
+      _catalog = catStr != null
+          ? (jsonDecode(catStr) as List).map((e) => KiranaItem.fromJson(Map<String, dynamic>.from(e))).toList()
+          : defaultKiranaCatalog();
       if (histStr != null) {
-        final decoded = jsonDecode(histStr) as List;
-        _history = decoded
-            .map((e) => SavedBill.fromJson(Map<String, dynamic>.from(e)))
-            .toList();
+        _history = (jsonDecode(histStr) as List).map((e) => SavedBill.fromJson(Map<String, dynamic>.from(e))).toList();
       }
       if (khataStr != null) {
-        final decoded = jsonDecode(khataStr) as List;
-        _customers = decoded
-            .map((e) => CustomerKhata.fromJson(Map<String, dynamic>.from(e)))
-            .toList();
+        _customers = (jsonDecode(khataStr) as List).map((e) => CustomerKhata.fromJson(Map<String, dynamic>.from(e))).toList();
       }
     });
   }
 
-  Future<void> _saveSettings() async {
-    final prefs = await SharedPreferences.getInstance();
-    await prefs.setString(_kSettingsKey, jsonEncode(_settings.toJson()));
-  }
+  Future<void> _saveSettings() async =>
+      (await SharedPreferences.getInstance()).setString(_kSettingsKey, jsonEncode(_settings.toJson()));
 
-  Future<void> _saveCatalog() async {
-    final prefs = await SharedPreferences.getInstance();
-    await prefs.setString(
-      _kCatalogKey,
-      jsonEncode(_catalog.map((e) => e.toJson()).toList()),
-    );
-  }
+  Future<void> _saveCatalog() async =>
+      (await SharedPreferences.getInstance()).setString(_kCatalogKey, jsonEncode(_catalog.map((e) => e.toJson()).toList()));
 
-  Future<void> _saveHistory() async {
-    final prefs = await SharedPreferences.getInstance();
-    await prefs.setString(
-      _kHistoryKey,
-      jsonEncode(_history.map((e) => e.toJson()).toList()),
-    );
-  }
+  Future<void> _saveHistory() async =>
+      (await SharedPreferences.getInstance()).setString(_kHistoryKey, jsonEncode(_history.map((e) => e.toJson()).toList()));
 
-  Future<void> _saveKhata() async {
-    final prefs = await SharedPreferences.getInstance();
-    await prefs.setString(
-      _kKhataKey,
-      jsonEncode(_customers.map((e) => e.toJson()).toList()),
-    );
-  }
-
-  // ==================== VOICE & AI ====================
+  Future<void> _saveKhata() async =>
+      (await SharedPreferences.getInstance()).setString(_kKhataKey, jsonEncode(_customers.map((e) => e.toJson()).toList()));
 
   Future<void> _initSpeech() async {
-    final micStatus = await Permission.microphone.request();
-    if (!micStatus.isGranted) {
+    if (!(await Permission.microphone.request()).isGranted) {
       if (mounted) setState(() => _speechReady = false);
       return;
     }
     final available = await _speech.initialize(
       onStatus: (status) {
-        if (status == 'done' || status == 'notListening') {
-          if (mounted) setState(() => _isListening = false);
-        }
+        if ((status == 'done' || status == 'notListening') && mounted) setState(() => _isListening = false);
       },
       onError: (err) {
         if (mounted) {
@@ -1418,18 +968,14 @@ class _HomeScreenState extends State<HomeScreen> {
     if (!_speechReady) {
       await _initSpeech();
       if (!_speechReady) {
-        _showSnack('Microphone unavailable. Please grant mic permission.',
-            isError: true);
+        _showSnack('Microphone unavailable. Please grant mic permission.', isError: true);
         return;
       }
     }
-
     if (_isListening) {
       await _speech.stop();
       setState(() => _isListening = false);
-      if (_liveTranscript.trim().isNotEmpty) {
-        await _processVoiceText(_liveTranscript);
-      }
+      if (_liveTranscript.trim().isNotEmpty) await _processVoiceText(_liveTranscript);
     } else {
       setState(() {
         _liveTranscript = '';
@@ -1454,12 +1000,8 @@ class _HomeScreenState extends State<HomeScreen> {
   Future<void> _processVoiceText(String text) async {
     final clean = text.trim();
     if (clean.isEmpty) return;
-
     List<BillLine> parsed = [];
-    final canUseAi =
-        _settings.useGeminiAi && _settings.geminiApiKey.trim().isNotEmpty;
-
-    if (canUseAi) {
+    if (_settings.useGeminiAi && _settings.geminiApiKey.trim().isNotEmpty) {
       setState(() => _isAiParsing = true);
       try {
         parsed = await GeminiVoiceService.parseOrder(
@@ -1468,7 +1010,7 @@ class _HomeScreenState extends State<HomeScreen> {
           apiKey: _settings.geminiApiKey,
           model: _settings.geminiModel,
         );
-      } catch (e) {
+      } catch (_) {
         _showSnack('AI unavailable, switched to offline parser.');
         parsed = KiranaVoiceParser.parse(clean, _catalog);
       } finally {
@@ -1477,30 +1019,21 @@ class _HomeScreenState extends State<HomeScreen> {
     } else {
       parsed = KiranaVoiceParser.parse(clean, _catalog);
     }
-
     if (parsed.isEmpty) {
       _showSnack('Could not recognize items. Please try again.');
       return;
     }
-
     setState(() {
       _currentBill.addAll(parsed);
       _liveTranscript = '';
     });
   }
 
-  // ==================== BILL CALCULATIONS ====================
-
-  double get _subtotal => double.parse(
-        _currentBill
-            .fold(0.0, (sum, item) => sum + item.total)
-            .toStringAsFixed(2),
-      );
+  double get _subtotal => double.parse(_currentBill.fold(0.0, (sum, item) => sum + item.total).toStringAsFixed(2));
 
   double get _discountAmount {
     if (_discountValue <= 0) return 0.0;
-    final raw =
-        _discountIsPercent ? (_subtotal * _discountValue / 100.0) : _discountValue;
+    final raw = _discountIsPercent ? (_subtotal * _discountValue / 100.0) : _discountValue;
     return double.parse(raw.clamp(0.0, _subtotal).toStringAsFixed(2));
   }
 
@@ -1512,37 +1045,23 @@ class _HomeScreenState extends State<HomeScreen> {
 
   double get _grandTotal {
     final raw = _subtotal - _discountAmount;
-    if (_enableRoundOff) return raw.roundToDouble();
-    return double.parse(raw.toStringAsFixed(2));
+    return _enableRoundOff ? raw.roundToDouble() : double.parse(raw.toStringAsFixed(2));
   }
 
-  SavedBill _buildPreviewBill(String id,
-      {String mode = 'Cash', CustomerKhata? customer}) {
-    return SavedBill(
-      id: id,
-      createdAt: DateTime.now(),
-      items: _currentBill
-          .map((e) => BillLine(
-                name: e.name,
-                qty: e.qty,
-                unit: e.unit,
-                rate: e.rate,
-                isAmountBased: e.isAmountBased,
-                fixedAmount: e.fixedAmount,
-                isUnknown: e.isUnknown,
-              ))
-          .toList(),
-      subtotal: _subtotal,
-      discount: _discountAmount,
-      roundOff: _roundOffAmount,
-      total: _grandTotal,
-      paymentMode: mode,
-      customerId: customer?.id,
-      customerName: customer?.name,
-    );
-  }
-
-  // ==================== PRINTER ACTIONS ====================
+  SavedBill _buildPreviewBill(String id, {String mode = 'Cash', CustomerKhata? customer}) => SavedBill(
+        id: id,
+        createdAt: DateTime.now(),
+        items: _currentBill
+            .map((e) => BillLine(name: e.name, qty: e.qty, unit: e.unit, rate: e.rate, isAmountBased: e.isAmountBased, fixedAmount: e.fixedAmount, isUnknown: e.isUnknown))
+            .toList(),
+        subtotal: _subtotal,
+        discount: _discountAmount,
+        roundOff: _roundOffAmount,
+        total: _grandTotal,
+        paymentMode: mode,
+        customerId: customer?.id,
+        customerName: customer?.name,
+      );
 
   Future<void> _refreshPrinterStatus() async {
     try {
@@ -1559,10 +1078,7 @@ class _HomeScreenState extends State<HomeScreen> {
       final devices = await ThermalPrinterService.getPairedDevices();
       if (mounted) {
         setState(() => _pairedPrinters = devices);
-        if (devices.isEmpty) {
-          _showSnack(
-              'No paired Bluetooth printers found. Pair in Phone Settings first.');
-        }
+        if (devices.isEmpty) _showSnack('No paired Bluetooth printers found. Pair in Phone Settings first.');
       }
     } catch (e) {
       _showSnack('Bluetooth error: $e', isError: true);
@@ -1580,29 +1096,1256 @@ class _HomeScreenState extends State<HomeScreen> {
           _connectedPrinterName = ok ? device.name : '';
         });
       }
-      _showSnack(
-        ok ? 'Connected to ${device.name}' : 'Could not connect to printer.',
-        isError: !ok,
-      );
+      _showSnack(ok ? 'Connected to ${device.name}' : 'Could not connect to printer.', isError: !ok);
     } catch (e) {
       _showSnack('Connection failed: $e', isError: true);
     }
   }
 
   Future<void> _printSavedBill(SavedBill bill) async {
-    final connected = await ThermalPrinterService.isConnected();
-    if (!connected) {
-      _showSnack('Connect a Bluetooth printer in Settings first.',
-          isError: true);
+    if (!await ThermalPrinterService.isConnected()) {
+      _showSnack('Connect a Bluetooth printer in Settings first.', isError: true);
       return;
     }
     try {
       final ok = await ThermalPrinterService.printBill(bill, _settings);
-      _showSnack(ok ? 'Bill sent to printer.' : 'Printing failed.',
-          isError: !ok);
+      _showSnack(ok ? 'Bill sent to printer.' : 'Printing failed.', isError: !ok);
     } catch (e) {
       _showSnack('Print error: $e', isError: true);
     }
   }
 
-  // ==================== DIALOGS: BILL
+  // ==================== DIALOGS: BILLING ====================
+
+  void _showDiscountDialog() {
+    final ctrl = TextEditingController(text: _discountValue > 0 ? fmtMoney(_discountValue) : '');
+    bool isPct = _discountIsPercent;
+    bool roundOff = _enableRoundOff;
+    showDialog(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setDialogState) => AlertDialog(
+          title: const Text('Discount & Round Off'),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Row(
+                children: [
+                  ChoiceChip(label: const Text('Flat Rs.'), selected: !isPct, onSelected: (_) => setDialogState(() => isPct = false)),
+                  const SizedBox(width: 8),
+                  ChoiceChip(label: const Text('Percent %'), selected: isPct, onSelected: (_) => setDialogState(() => isPct = true)),
+                ],
+              ),
+              const SizedBox(height: 12),
+              TextField(
+                controller: ctrl,
+                keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                decoration: InputDecoration(labelText: isPct ? 'Discount (%)' : 'Discount (Rs.)', border: const OutlineInputBorder()),
+              ),
+              const SizedBox(height: 8),
+              SwitchListTile(contentPadding: EdgeInsets.zero, title: const Text('Auto Round Off Total'), value: roundOff, onChanged: (v) => setDialogState(() => roundOff = v)),
+            ],
+          ),
+          actions: [
+            TextButton(
+              onPressed: () {
+                setState(() {
+                  _discountValue = 0;
+                  _discountIsPercent = false;
+                  _enableRoundOff = true;
+                });
+                Navigator.pop(ctx);
+              },
+              child: const Text('Clear'),
+            ),
+            ElevatedButton(
+              onPressed: () {
+                setState(() {
+                  _discountValue = double.tryParse(ctrl.text.trim()) ?? 0.0;
+                  _discountIsPercent = isPct;
+                  _enableRoundOff = roundOff;
+                });
+                Navigator.pop(ctx);
+              },
+              child: const Text('Apply'),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  void _showEditBillLineDialog(int index) {
+    final item = _currentBill[index];
+    final nameCtrl = TextEditingController(text: item.name);
+    final qtyCtrl = TextEditingController(text: item.qty.toString());
+    final rateCtrl = TextEditingController(text: (item.isAmountBased ? (item.fixedAmount ?? item.rate) : item.rate).toString());
+    bool saveToCatalog = item.isUnknown && !item.isAmountBased;
+    String selectedUnit = ['kg', 'litre', 'packet', 'piece'].contains(item.unit) ? item.unit : 'piece';
+
+    showDialog(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setDialogState) => AlertDialog(
+          title: const Text('Edit Bill Item'),
+          content: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                TextField(controller: nameCtrl, decoration: const InputDecoration(labelText: 'Item Name')),
+                if (!item.isAmountBased) ...[
+                  TextField(controller: qtyCtrl, keyboardType: const TextInputType.numberWithOptions(decimal: true), decoration: InputDecoration(labelText: 'Quantity ($selectedUnit)')),
+                  DropdownButtonFormField<String>(
+                    key: ValueKey(selectedUnit),
+                    initialValue: selectedUnit,
+                    decoration: const InputDecoration(labelText: 'Unit'),
+                    items: const [
+                      DropdownMenuItem(value: 'kg', child: Text('kg')),
+                      DropdownMenuItem(value: 'litre', child: Text('litre')),
+                      DropdownMenuItem(value: 'packet', child: Text('packet')),
+                      DropdownMenuItem(value: 'piece', child: Text('piece')),
+                    ],
+                    onChanged: (v) => setDialogState(() => selectedUnit = v ?? 'piece'),
+                  ),
+                ],
+                TextField(
+                  controller: rateCtrl,
+                  keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                  decoration: InputDecoration(labelText: item.isAmountBased ? 'Total Amount (Rs.)' : 'Rate (Rs. per $selectedUnit)'),
+                ),
+                if (!item.isAmountBased)
+                  CheckboxListTile(contentPadding: EdgeInsets.zero, title: const Text('Save to Master Rate List'), value: saveToCatalog, onChanged: (v) => setDialogState(() => saveToCatalog = v ?? false)),
+              ],
+            ),
+          ),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancel')),
+            ElevatedButton(
+              onPressed: () async {
+                final newName = nameCtrl.text.trim();
+                final newRate = double.tryParse(rateCtrl.text.trim()) ?? item.rate;
+                if (newName.isEmpty) return;
+                setState(() {
+                  item.name = newName;
+                  if (item.isAmountBased) {
+                    item.fixedAmount = newRate;
+                    item.rate = newRate;
+                  } else {
+                    item.qty = double.tryParse(qtyCtrl.text.trim()) ?? item.qty;
+                    item.unit = selectedUnit;
+                    item.rate = newRate;
+                  }
+                  item.isUnknown = false;
+                  if (saveToCatalog && !item.isAmountBased && newRate > 0) {
+                    final idx = _catalog.indexWhere((c) => c.name.toLowerCase() == newName.toLowerCase());
+                    if (idx >= 0) {
+                      _catalog[idx].rate = newRate;
+                      _catalog[idx].unit = selectedUnit;
+                    } else {
+                      _catalog.insert(0, KiranaItem(id: DateTime.now().millisecondsSinceEpoch.toString(), name: newName, aliases: [newName.toLowerCase()], unit: selectedUnit, rate: newRate));
+                    }
+                  }
+                });
+                if (saveToCatalog && !item.isAmountBased && newRate > 0) await _saveCatalog();
+                if (ctx.mounted) Navigator.pop(ctx);
+              },
+              child: const Text('Update'),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  void _showQuickPickCatalogSheet() {
+    String query = '';
+    showModalBottomSheet(
+      context: context,
+      isScrollControlled: true,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setSheetState) {
+          final filtered = _catalog.where((item) {
+            final q = query.toLowerCase();
+            return item.name.toLowerCase().contains(q) || item.aliases.any((a) => a.toLowerCase().contains(q));
+          }).toList();
+          return DraggableScrollableSheet(
+            expand: false,
+            initialChildSize: 0.75,
+            maxChildSize: 0.92,
+            builder: (_, scrollCtrl) => Column(
+              children: [
+                Padding(
+                  padding: const EdgeInsets.all(12),
+                  child: TextField(
+                    autofocus: true,
+                    decoration: const InputDecoration(hintText: 'Search item to add...', prefixIcon: Icon(Icons.search), border: OutlineInputBorder()),
+                    onChanged: (v) => setSheetState(() => query = v),
+                  ),
+                ),
+                Expanded(
+                  child: ListView.builder(
+                    controller: scrollCtrl,
+                    itemCount: filtered.length,
+                    itemBuilder: (_, i) {
+                      final item = filtered[i];
+                      return ListTile(
+                        title: Text(item.name),
+                        trailing: Text('Rs.${fmtMoney(item.rate)}/${item.unit}'),
+                        onTap: () {
+                          setState(() => _currentBill.add(BillLine(name: item.name, qty: 1, unit: item.unit, rate: item.rate)));
+                          Navigator.pop(ctx);
+                        },
+                      );
+                    },
+                  ),
+                ),
+              ],
+            ),
+          );
+        },
+      ),
+    );
+  }
+
+  void _showCheckoutDialog() {
+    if (_currentBill.isEmpty) return;
+    String paymentMode = 'Cash';
+    CustomerKhata? selectedCustomer = _customers.isNotEmpty ? _customers.first : null;
+    final newCustNameCtrl = TextEditingController();
+    final newCustPhoneCtrl = TextEditingController();
+    bool printAfterSave = _printerConnected;
+    bool shareAfterSave = false;
+
+    showDialog(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setDialogState) => AlertDialog(
+          title: Text('Checkout • Rs.${fmtMoney(_grandTotal)}'),
+          content: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Text('Payment Mode', style: TextStyle(fontWeight: FontWeight.bold)),
+                const SizedBox(height: 8),
+                Wrap(
+                  spacing: 8,
+                  children: ['Cash', 'UPI', 'Credit']
+                      .map((mode) => ChoiceChip(
+                            label: Text(mode == 'Credit' ? 'Credit (Khata)' : mode),
+                            selected: paymentMode == mode,
+                            onSelected: (_) => setDialogState(() => paymentMode = mode),
+                          ))
+                      .toList(),
+                ),
+                if (paymentMode == 'Credit') ...[
+                  const SizedBox(height: 12),
+                  if (_customers.isNotEmpty)
+                    DropdownButtonFormField<CustomerKhata>(
+                      key: ValueKey(selectedCustomer?.id),
+                      initialValue: selectedCustomer,
+                      decoration: const InputDecoration(labelText: 'Select Customer', border: OutlineInputBorder()),
+                      items: _customers.map((c) => DropdownMenuItem(value: c, child: Text('${c.name} (Due: Rs.${fmtMoney(c.balance)})'))).toList(),
+                      onChanged: (v) => setDialogState(() => selectedCustomer = v),
+                    ),
+                  const SizedBox(height: 10),
+                  const Text('Or add new customer:', style: TextStyle(fontSize: 12, color: Colors.grey)),
+                  const SizedBox(height: 6),
+                  TextField(controller: newCustNameCtrl, decoration: const InputDecoration(labelText: 'New Customer Name', border: OutlineInputBorder(), isDense: true)),
+                  const SizedBox(height: 8),
+                  TextField(controller: newCustPhoneCtrl, keyboardType: TextInputType.phone, decoration: const InputDecoration(labelText: 'Mobile Number (optional)', border: OutlineInputBorder(), isDense: true)),
+                ],
+                const Divider(height: 24),
+                CheckboxListTile(
+                  contentPadding: EdgeInsets.zero,
+                  title: const Text('Print thermal receipt'),
+                  subtitle: Text(_printerConnected ? 'Printer connected' : 'No printer connected'),
+                  value: printAfterSave,
+                  onChanged: _printerConnected ? (v) => setDialogState(() => printAfterSave = v ?? false) : null,
+                ),
+                CheckboxListTile(contentPadding: EdgeInsets.zero, title: const Text('Share on WhatsApp'), value: shareAfterSave, onChanged: (v) => setDialogState(() => shareAfterSave = v ?? false)),
+              ],
+            ),
+          ),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancel')),
+            ElevatedButton(
+              style: ElevatedButton.styleFrom(backgroundColor: Colors.green.shade700, foregroundColor: Colors.white),
+              onPressed: () async {
+                CustomerKhata? billCustomer;
+                if (paymentMode == 'Credit') {
+                  final newName = newCustNameCtrl.text.trim();
+                  if (newName.isNotEmpty) {
+                    billCustomer = CustomerKhata(id: DateTime.now().millisecondsSinceEpoch.toString(), name: newName, phone: newCustPhoneCtrl.text.trim(), entries: []);
+                    _customers.insert(0, billCustomer);
+                  } else if (selectedCustomer != null) {
+                    billCustomer = selectedCustomer;
+                  } else {
+                    _showSnack('Select or enter a customer name for Khata.', isError: true);
+                    return;
+                  }
+                }
+                final billNo = 'BILL-${_history.length + 101}';
+                final savedBill = _buildPreviewBill(billNo, mode: paymentMode, customer: billCustomer);
+                setState(() {
+                  _history.insert(0, savedBill);
+                  if (paymentMode == 'Credit' && billCustomer != null) {
+                    billCustomer.entries.insert(0, KhataEntry(id: DateTime.now().microsecondsSinceEpoch.toString(), date: savedBill.createdAt, type: 'debit', amount: savedBill.total, note: 'Bill $billNo (${savedBill.items.length} items)'));
+                  }
+                  _currentBill.clear();
+                  _discountValue = 0;
+                  _discountIsPercent = false;
+                });
+                await _saveHistory();
+                if (paymentMode == 'Credit') await _saveKhata();
+                if (ctx.mounted) Navigator.pop(ctx);
+                _showSnack('$billNo saved ($paymentMode).');
+                if (printAfterSave) await _printSavedBill(savedBill);
+                if (shareAfterSave) await WhatsAppHelper.shareBill(bill: savedBill, settings: _settings, phone: billCustomer?.phone);
+              },
+              child: const Text('Save Bill'),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  // ==================== DIALOGS: RATE LIST & CSV ====================
+
+  void _showAddOrEditCatalogDialog({KiranaItem? existing}) {
+    final nameCtrl = TextEditingController(text: existing?.name ?? '');
+    final aliasCtrl = TextEditingController(text: existing?.aliases.join(', ') ?? '');
+    final rateCtrl = TextEditingController(text: existing != null ? fmtMoney(existing.rate) : '');
+    String selectedUnit = existing?.unit ?? 'kg';
+
+    showDialog(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setDialogState) => AlertDialog(
+          title: Text(existing == null ? 'Add New Item' : 'Edit Item'),
+          content: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                TextField(controller: nameCtrl, decoration: const InputDecoration(labelText: 'Display Name (e.g. Sugar)')),
+                TextField(controller: aliasCtrl, decoration: const InputDecoration(labelText: 'Voice Aliases (comma separated)', hintText: 'sugar, cheeni, shakkar')),
+                const SizedBox(height: 10),
+                DropdownButtonFormField<String>(
+                  key: ValueKey(selectedUnit),
+                  initialValue: selectedUnit,
+                  decoration: const InputDecoration(labelText: 'Unit'),
+                  items: const [
+                    DropdownMenuItem(value: 'kg', child: Text('kg')),
+                    DropdownMenuItem(value: 'litre', child: Text('litre')),
+                    DropdownMenuItem(value: 'packet', child: Text('packet')),
+                    DropdownMenuItem(value: 'piece', child: Text('piece')),
+                  ],
+                  onChanged: (v) => setDialogState(() => selectedUnit = v ?? 'kg'),
+                ),
+                TextField(controller: rateCtrl, keyboardType: const TextInputType.numberWithOptions(decimal: true), decoration: const InputDecoration(labelText: 'Rate (Rs.)')),
+              ],
+            ),
+          ),
+          actions: [
+            if (existing != null)
+              TextButton(
+                onPressed: () async {
+                  setState(() => _catalog.remove(existing));
+                  await _saveCatalog();
+                  if (ctx.mounted) Navigator.pop(ctx);
+                },
+                child: const Text('Delete', style: TextStyle(color: Colors.red)),
+              ),
+            TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancel')),
+            ElevatedButton(
+              onPressed: () async {
+                final name = nameCtrl.text.trim();
+                final rate = double.tryParse(rateCtrl.text.trim()) ?? 0.0;
+                if (name.isEmpty || rate <= 0) {
+                  _showSnack('Enter a valid name and rate.', isError: true);
+                  return;
+                }
+                final aliases = aliasCtrl.text.split(',').map((e) => e.trim()).where((e) => e.isNotEmpty).toList();
+                setState(() {
+                  if (existing == null) {
+                    _catalog.insert(0, KiranaItem(id: DateTime.now().millisecondsSinceEpoch.toString(), name: name, aliases: aliases.isEmpty ? [name.toLowerCase()] : aliases, unit: selectedUnit, rate: rate));
+                  } else {
+                    existing.name = name;
+                    existing.aliases = aliases.isEmpty ? [name.toLowerCase()] : aliases;
+                    existing.unit = selectedUnit;
+                    existing.rate = rate;
+                  }
+                });
+                await _saveCatalog();
+                if (ctx.mounted) Navigator.pop(ctx);
+              },
+              child: const Text('Save'),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  void _showCsvImportDialog() {
+    final pasteCtrl = TextEditingController();
+    showDialog(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Import Rate List (CSV)'),
+        content: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Text('Excel Format:\nName,Aliases,Unit,Rate\nSugar,cheeni|shakkar,kg,44', style: TextStyle(fontSize: 12, fontFamily: 'monospace')),
+              const SizedBox(height: 10),
+              SizedBox(
+                width: double.infinity,
+                child: OutlinedButton.icon(
+                  icon: const Icon(Icons.upload_file),
+                  label: const Text('Pick .csv File'),
+                  onPressed: () async {
+                    try {
+                      final result = await FilePicker.platform.pickFiles(type: FileType.custom, allowedExtensions: ['csv', 'txt'], withData: true);
+                      if (result == null || result.files.isEmpty) return;
+                      final Uint8List? bytes = result.files.single.bytes;
+                      if (bytes == null) {
+                        _showSnack('Could not read file. Please paste CSV below.', isError: true);
+                        return;
+                      }
+                      final stats = CsvCatalogHelper.mergeCsvIntoCatalog(utf8.decode(bytes), _catalog);
+                      setState(() {});
+                      await _saveCatalog();
+                      if (ctx.mounted) Navigator.pop(ctx);
+                      _showSnack('Imported: ${stats.added} added, ${stats.updated} updated, ${stats.skipped} skipped.');
+                    } catch (e) {
+                      _showSnack('CSV import failed: $e', isError: true);
+                    }
+                  },
+                ),
+              ),
+              const SizedBox(height: 12),
+              const Text('Or paste CSV text directly:', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600)),
+              const SizedBox(height: 6),
+              TextField(controller: pasteCtrl, maxLines: 5, decoration: const InputDecoration(hintText: 'Name,Aliases,Unit,Rate\nGhee,desi ghee,kg,620', border: OutlineInputBorder())),
+            ],
+          ),
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancel')),
+          ElevatedButton(
+            onPressed: () async {
+              final text = pasteCtrl.text.trim();
+              if (text.isEmpty) return;
+              final stats = CsvCatalogHelper.mergeCsvIntoCatalog(text, _catalog);
+              setState(() {});
+              await _saveCatalog();
+              if (ctx.mounted) Navigator.pop(ctx);
+              _showSnack('Imported: ${stats.added} added, ${stats.updated} updated, ${stats.skipped} skipped.');
+            },
+            child: const Text('Import Text'),
+          ),
+        ],
+      ),
+    );
+  }
+
+  void _showCsvExportDialog() {
+    final csv = CsvCatalogHelper.exportToCsv(_catalog);
+    showDialog(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Export Rate List (CSV)'),
+        content: SizedBox(
+          width: double.maxFinite,
+          child: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Text('Copy and save as rate_list.csv to open in Excel or Google Sheets:', style: TextStyle(fontSize: 12)),
+                const SizedBox(height: 8),
+                Container(
+                  padding: const EdgeInsets.all(8),
+                  decoration: BoxDecoration(color: Colors.grey.shade100, border: Border.all(color: Colors.grey.shade300), borderRadius: BorderRadius.circular(8)),
+                  child: SelectableText(csv, style: const TextStyle(fontSize: 11, fontFamily: 'monospace')),
+                ),
+              ],
+            ),
+          ),
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Close')),
+          ElevatedButton.icon(
+            icon: const Icon(Icons.copy),
+            label: const Text('Copy CSV'),
+            onPressed: () async {
+              await Clipboard.setData(ClipboardData(text: csv));
+              if (ctx.mounted) Navigator.pop(ctx);
+              _showSnack('CSV copied to clipboard.');
+            },
+          ),
+        ],
+      ),
+    );
+  }
+
+  // ==================== DIALOGS: KHATA ====================
+
+  void _showAddCustomerDialog() {
+    final nameCtrl = TextEditingController();
+    final phoneCtrl = TextEditingController();
+    final openingCtrl = TextEditingController();
+    showDialog(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Add Khata Customer'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            TextField(controller: nameCtrl, decoration: const InputDecoration(labelText: 'Customer Name')),
+            TextField(controller: phoneCtrl, keyboardType: TextInputType.phone, decoration: const InputDecoration(labelText: 'Mobile Number')),
+            TextField(controller: openingCtrl, keyboardType: const TextInputType.numberWithOptions(decimal: true), decoration: const InputDecoration(labelText: 'Opening Balance Due (Rs., optional)')),
+          ],
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancel')),
+          ElevatedButton(
+            onPressed: () async {
+              final name = nameCtrl.text.trim();
+              if (name.isEmpty) return;
+              final opening = double.tryParse(openingCtrl.text.trim()) ?? 0.0;
+              setState(() => _customers.insert(0, CustomerKhata(
+                    id: DateTime.now().millisecondsSinceEpoch.toString(),
+                    name: name,
+                    phone: phoneCtrl.text.trim(),
+                    entries: opening > 0
+                        ? [KhataEntry(id: DateTime.now().microsecondsSinceEpoch.toString(), date: DateTime.now(), type: 'debit', amount: opening, note: 'Opening Balance')]
+                        : [],
+                  )));
+              await _saveKhata();
+              if (ctx.mounted) Navigator.pop(ctx);
+            },
+            child: const Text('Save'),
+          ),
+        ],
+      ),
+    );
+  }
+
+  void _showCustomerLedgerSheet(CustomerKhata customer) {
+    showModalBottomSheet(
+      context: context,
+      isScrollControlled: true,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setSheetState) {
+          void addEntry(String type) {
+            final amtCtrl = TextEditingController();
+            final noteCtrl = TextEditingController(text: type == 'credit' ? 'Payment Received' : 'Manual Credit');
+            showDialog(
+              context: ctx,
+              builder: (dCtx) => AlertDialog(
+                title: Text(type == 'credit' ? 'Receive Payment' : 'Add Credit'),
+                content: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    TextField(controller: amtCtrl, keyboardType: const TextInputType.numberWithOptions(decimal: true), decoration: const InputDecoration(labelText: 'Amount (Rs.)')),
+                    TextField(controller: noteCtrl, decoration: const InputDecoration(labelText: 'Note')),
+                  ],
+                ),
+                actions: [
+                  TextButton(onPressed: () => Navigator.pop(dCtx), child: const Text('Cancel')),
+                  ElevatedButton(
+                    onPressed: () async {
+                      final amt = double.tryParse(amtCtrl.text.trim()) ?? 0.0;
+                      if (amt <= 0) return;
+                      setState(() => customer.entries.insert(0, KhataEntry(id: DateTime.now().microsecondsSinceEpoch.toString(), date: DateTime.now(), type: type, amount: amt, note: noteCtrl.text.trim())));
+                      setSheetState(() {});
+                      await _saveKhata();
+                      if (dCtx.mounted) Navigator.pop(dCtx);
+                    },
+                    child: const Text('Save'),
+                  ),
+                ],
+              ),
+            );
+          }
+
+          return DraggableScrollableSheet(
+            expand: false,
+            initialChildSize: 0.78,
+            maxChildSize: 0.95,
+            builder: (_, scrollCtrl) => Padding(
+              padding: const EdgeInsets.all(14),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(customer.name, style: const TextStyle(fontSize: 20, fontWeight: FontWeight.bold)),
+                            if (customer.phone.isNotEmpty) Text(customer.phone, style: const TextStyle(color: Colors.grey)),
+                          ],
+                        ),
+                      ),
+                      Text('Due: Rs.${fmtMoney(customer.balance)}', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: customer.balance > 0 ? Colors.red.shade700 : Colors.green.shade700)),
+                    ],
+                  ),
+                  const SizedBox(height: 12),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: ElevatedButton.icon(
+                          style: ElevatedButton.styleFrom(backgroundColor: Colors.green.shade700, foregroundColor: Colors.white),
+                          icon: const Icon(Icons.payment),
+                          label: const Text('Got Payment'),
+                          onPressed: () => addEntry('credit'),
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      Expanded(child: OutlinedButton.icon(icon: const Icon(Icons.add), label: const Text('Add Due'), onPressed: () => addEntry('debit'))),
+                      const SizedBox(width: 8),
+                      IconButton.filledTonal(
+                        tooltip: 'WhatsApp Reminder',
+                        icon: const Icon(Icons.send, color: Colors.green),
+                        onPressed: customer.balance <= 0
+                            ? null
+                            : () async {
+                                if (!await WhatsAppHelper.sendKhataReminder(customer: customer, settings: _settings)) {
+                                  _showSnack('Could not open WhatsApp.', isError: true);
+                                }
+                              },
+                      ),
+                    ],
+                  ),
+                  const Divider(height: 20),
+                  Expanded(
+                    child: customer.entries.isEmpty
+                        ? const Center(child: Text('No transactions recorded yet.', style: TextStyle(color: Colors.grey)))
+                        : ListView.separated(
+                            controller: scrollCtrl,
+                            itemCount: customer.entries.length,
+                            separatorBuilder: (_, __) => const Divider(height: 1),
+                            itemBuilder: (_, i) {
+                              final e = customer.entries[i];
+                              final isCredit = e.type == 'credit';
+                              return ListTile(
+                                dense: true,
+                                leading: Icon(isCredit ? Icons.arrow_downward : Icons.arrow_upward, color: isCredit ? Colors.green : Colors.red),
+                                title: Text(e.note),
+                                subtitle: Text(fmtDateTime(e.date)),
+                                trailing: Text('${isCredit ? "-" : "+"} Rs.${fmtMoney(e.amount)}', style: TextStyle(fontWeight: FontWeight.bold, color: isCredit ? Colors.green : Colors.red)),
+                              );
+                            },
+                          ),
+                  ),
+                ],
+              ),
+            ),
+          );
+        },
+      ),
+    );
+  }
+
+  // ==================== BUILD UI ====================
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      appBar: AppBar(
+        title: Text(
+          const ['Voice Billing', 'Master Rate List', 'Customer Khata', 'Bill History', 'Settings'][_tabIndex],
+          style: const TextStyle(fontWeight: FontWeight.bold),
+        ),
+        actions: [
+          if (_tabIndex == 0) ...[
+            if (_settings.useGeminiAi && _settings.geminiApiKey.trim().isNotEmpty)
+              const Padding(padding: EdgeInsets.only(right: 4), child: Chip(visualDensity: VisualDensity.compact, label: Text('AI', style: TextStyle(fontSize: 11)))),
+            TextButton(
+              onPressed: () {
+                setState(() => _localeId = _localeId == 'en_IN' ? 'hi_IN' : 'en_IN');
+                _showSnack(_localeId == 'hi_IN' ? 'Mic language: Hindi (hi_IN)' : 'Mic language: English/Hinglish (en_IN)');
+              },
+              child: Text(_localeId == 'hi_IN' ? 'HI' : 'EN', style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
+            ),
+            IconButton(
+              tooltip: 'Clear Bill',
+              icon: const Icon(Icons.clear_all),
+              onPressed: _currentBill.isEmpty ? null : () => setState(() {
+                _currentBill.clear();
+                _discountValue = 0;
+              }),
+            ),
+          ],
+          if (_tabIndex == 1) ...[
+            IconButton(tooltip: 'Import CSV', icon: const Icon(Icons.upload_file), onPressed: _showCsvImportDialog),
+            IconButton(tooltip: 'Export CSV', icon: const Icon(Icons.download), onPressed: _showCsvExportDialog),
+          ],
+        ],
+      ),
+      body: IndexedStack(
+        index: _tabIndex,
+        children: [_buildBillingTab(), _buildRateListTab(), _buildKhataTab(), _buildHistoryTab(), _buildSettingsTab()],
+      ),
+      bottomNavigationBar: NavigationBar(
+        selectedIndex: _tabIndex,
+        onDestinationSelected: (i) => setState(() => _tabIndex = i),
+        destinations: const [
+          NavigationDestination(icon: Icon(Icons.mic), label: 'Billing'),
+          NavigationDestination(icon: Icon(Icons.list_alt), label: 'Rates'),
+          NavigationDestination(icon: Icon(Icons.account_balance_wallet), label: 'Khata'),
+          NavigationDestination(icon: Icon(Icons.history), label: 'History'),
+          NavigationDestination(icon: Icon(Icons.settings), label: 'Settings'),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildBillingTab() {
+    return Column(
+      children: [
+        Container(
+          padding: const EdgeInsets.all(10),
+          color: Colors.green.shade50,
+          child: Column(
+            children: [
+              Row(
+                children: [
+                  Expanded(
+                    child: TextField(
+                      controller: _manualInputCtrl,
+                      decoration: InputDecoration(
+                        hintText: 'Type or speak: 2 kg sugar, 50 rupees oil...',
+                        filled: true,
+                        fillColor: Colors.white,
+                        isDense: true,
+                        contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                        border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
+                      ),
+                      onSubmitted: (val) {
+                        if (val.trim().isNotEmpty) {
+                          _processVoiceText(val);
+                          _manualInputCtrl.clear();
+                        }
+                      },
+                    ),
+                  ),
+                  const SizedBox(width: 6),
+                  IconButton.filled(
+                    tooltip: 'Parse Text',
+                    style: IconButton.styleFrom(backgroundColor: Colors.green.shade700),
+                    icon: const Icon(Icons.add),
+                    onPressed: () {
+                      if (_manualInputCtrl.text.trim().isNotEmpty) {
+                        _processVoiceText(_manualInputCtrl.text);
+                        _manualInputCtrl.clear();
+                      }
+                    },
+                  ),
+                  IconButton.outlined(tooltip: 'Pick from Rate List', icon: const Icon(Icons.search), onPressed: _showQuickPickCatalogSheet),
+                ],
+              ),
+              const SizedBox(height: 8),
+              SizedBox(
+                width: double.infinity,
+                height: 48,
+                child: ElevatedButton.icon(
+                  onPressed: _isAiParsing ? null : _toggleListening,
+                  icon: _isAiParsing
+                      ? const SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
+                      : Icon(_isListening ? Icons.stop_circle : Icons.mic, size: 26),
+                  label: Text(_isAiParsing ? 'Processing order...' : _isListening ? 'Listening... Tap to Stop' : 'Tap to Speak Items', style: const TextStyle(fontSize: 15, fontWeight: FontWeight.bold)),
+                  style: ElevatedButton.styleFrom(backgroundColor: _isListening ? Colors.red.shade600 : Colors.green.shade700, foregroundColor: Colors.white, shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10))),
+                ),
+              ),
+              if (_liveTranscript.isNotEmpty)
+                Padding(padding: const EdgeInsets.only(top: 6), child: Text('Heard: "$_liveTranscript"', style: TextStyle(color: Colors.green.shade900, fontStyle: FontStyle.italic))),
+              const SizedBox(height: 6),
+              SingleChildScrollView(
+                scrollDirection: Axis.horizontal,
+                child: Row(
+                  children: [
+                    ActionChip(label: const Text('Sample: 2 kg sugar, quarter kg cumin'), onPressed: () => _processVoiceText('2 kg sugar, quarter kg cumin')),
+                    const SizedBox(width: 6),
+                    ActionChip(label: const Text('Sample: 50 rupees mustard oil, 2 maggi'), onPressed: () => _processVoiceText('50 rupees mustard oil, 2 packet maggi')),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+        Expanded(
+          child: _currentBill.isEmpty
+              ? const Center(child: Padding(padding: EdgeInsets.all(24), child: Text('Tap the mic button and speak orders like:\n"2 kg sugar, half kg toor dal, 50 rupees turmeric"', textAlign: TextAlign.center, style: TextStyle(color: Colors.grey, fontSize: 15))))
+              : ListView.separated(
+                  itemCount: _currentBill.length,
+                  separatorBuilder: (_, __) => const Divider(height: 1),
+                  itemBuilder: (_, i) {
+                    final item = _currentBill[i];
+                    return ListTile(
+                      tileColor: item.isUnknown ? Colors.orange.shade50 : null,
+                      onTap: () => _showEditBillLineDialog(i),
+                      title: Row(
+                        children: [
+                          if (item.isUnknown) const Padding(padding: EdgeInsets.only(right: 4), child: Icon(Icons.warning_amber, size: 18, color: Colors.deepOrange)),
+                          Expanded(child: Text(item.name, style: const TextStyle(fontWeight: FontWeight.bold))),
+                        ],
+                      ),
+                      subtitle: Text(
+                        item.isUnknown
+                            ? '${item.qtyDisplay} • Not in Rate List (tap to set rate)'
+                            : item.isAmountBased ? item.qtyDisplay : '${item.qtyDisplay} x Rs.${fmtMoney(item.rate)}',
+                        style: TextStyle(color: item.isUnknown ? Colors.deepOrange : Colors.grey.shade700),
+                      ),
+                      trailing: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Text('Rs.${fmtMoney(item.total)}', style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
+                          IconButton(icon: const Icon(Icons.delete_outline, color: Colors.red), onPressed: () => setState(() => _currentBill.removeAt(i))),
+                        ],
+                      ),
+                    );
+                  },
+                ),
+        ),
+        Container(
+          padding: const EdgeInsets.fromLTRB(12, 8, 12, 10),
+          decoration: BoxDecoration(color: Colors.white, boxShadow: [BoxShadow(color: Colors.grey.shade300, blurRadius: 6, offset: const Offset(0, -2))]),
+          child: Column(
+            children: [
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  TextButton.icon(onPressed: _currentBill.isEmpty ? null : _showDiscountDialog, icon: const Icon(Icons.edit, size: 16), label: Text(_discountAmount > 0 ? 'Disc: -Rs.${fmtMoney(_discountAmount)}' : 'Discount / Round')),
+                  Column(
+                    crossAxisAlignment: CrossAxisAlignment.end,
+                    children: [
+                      Text('${_currentBill.length} items${_roundOffAmount != 0 ? " • R/O ${_roundOffAmount > 0 ? "+" : ""}${_roundOffAmount.toStringAsFixed(2)}" : ""}', style: const TextStyle(fontSize: 11, color: Colors.grey)),
+                      Text('Total: Rs.${fmtMoney(_grandTotal)}', style: TextStyle(fontSize: 21, fontWeight: FontWeight.bold, color: Colors.green.shade800)),
+                    ],
+                  ),
+                ],
+              ),
+              const SizedBox(height: 6),
+              Row(
+                children: [
+                  Expanded(child: OutlinedButton.icon(onPressed: _currentBill.isEmpty ? null : () => WhatsAppHelper.shareBill(bill: _buildPreviewBill('DRAFT'), settings: _settings), icon: const Icon(Icons.share, size: 18), label: const Text('WhatsApp'))),
+                  const SizedBox(width: 8),
+                  Expanded(child: OutlinedButton.icon(onPressed: _currentBill.isEmpty ? null : () => _printSavedBill(_buildPreviewBill('DRAFT')), icon: const Icon(Icons.print, size: 18), label: const Text('Print'))),
+                  const SizedBox(width: 8),
+                  Expanded(child: ElevatedButton.icon(onPressed: _currentBill.isEmpty ? null : _showCheckoutDialog, icon: const Icon(Icons.check_circle, size: 18), label: const Text('Checkout'), style: ElevatedButton.styleFrom(backgroundColor: Colors.green.shade700, foregroundColor: Colors.white))),
+                ],
+              ),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildRateListTab() {
+    final query = _rateSearchCtrl.text.trim().toLowerCase();
+    final filtered = _catalog.where((item) => query.isEmpty || item.name.toLowerCase().contains(query) || item.aliases.any((a) => a.toLowerCase().contains(query))).toList();
+    return Scaffold(
+      body: Column(
+        children: [
+          Padding(
+            padding: const EdgeInsets.all(10),
+            child: TextField(
+              controller: _rateSearchCtrl,
+              decoration: InputDecoration(
+                hintText: 'Search rate list (${_catalog.length} items)...',
+                prefixIcon: const Icon(Icons.search),
+                suffixIcon: query.isNotEmpty ? IconButton(icon: const Icon(Icons.clear), onPressed: () {
+                  _rateSearchCtrl.clear();
+                  setState(() {});
+                }) : null,
+                border: const OutlineInputBorder(),
+                isDense: true,
+              ),
+              onChanged: (_) => setState(() {}),
+            ),
+          ),
+          Expanded(
+            child: ListView.separated(
+              itemCount: filtered.length,
+              separatorBuilder: (_, __) => const Divider(height: 1),
+              itemBuilder: (_, i) {
+                final item = filtered[i];
+                return ListTile(
+                  title: Text(item.name, style: const TextStyle(fontWeight: FontWeight.w600)),
+                  subtitle: Text('Aliases: ${item.aliases.take(5).join(", ")}', maxLines: 1, overflow: TextOverflow.ellipsis),
+                  trailing: Text('Rs.${fmtMoney(item.rate)} / ${item.unit}', style: TextStyle(fontSize: 15, fontWeight: FontWeight.bold, color: Colors.green.shade800)),
+                  onTap: () => _showAddOrEditCatalogDialog(existing: item),
+                );
+              },
+            ),
+          ),
+        ],
+      ),
+      floatingActionButton: FloatingActionButton.extended(onPressed: () => _showAddOrEditCatalogDialog(), icon: const Icon(Icons.add), label: const Text('Add Item'), backgroundColor: Colors.green.shade700, foregroundColor: Colors.white),
+    );
+  }
+
+  Widget _buildKhataTab() {
+    final totalDue = _customers.fold<double>(0.0, (sum, c) => sum + (c.balance > 0 ? c.balance : 0.0));
+    return Scaffold(
+      body: Column(
+        children: [
+          Container(
+            width: double.infinity,
+            padding: const EdgeInsets.all(14),
+            color: Colors.red.shade50,
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                Text('${_customers.length} Customers', style: const TextStyle(fontWeight: FontWeight.w600)),
+                Text('Total Receivable: Rs.${fmtMoney(totalDue)}', style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: Colors.red.shade800)),
+              ],
+            ),
+          ),
+          Expanded(
+            child: _customers.isEmpty
+                ? const Center(child: Text('No Khata customers yet.\nTap "Add Customer" or checkout a bill on Credit.', textAlign: TextAlign.center, style: TextStyle(color: Colors.grey)))
+                : ListView.separated(
+                    itemCount: _customers.length,
+                    separatorBuilder: (_, __) => const Divider(height: 1),
+                    itemBuilder: (_, i) {
+                      final cust = _customers[i];
+                      return ListTile(
+                        leading: CircleAvatar(backgroundColor: Colors.green.shade100, child: Text(cust.name[0].toUpperCase())),
+                        title: Text(cust.name, style: const TextStyle(fontWeight: FontWeight.bold)),
+                        subtitle: Text(cust.phone.isNotEmpty ? cust.phone : 'No phone saved'),
+                        trailing: Text('Rs.${fmtMoney(cust.balance)}', style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: cust.balance > 0 ? Colors.red.shade700 : Colors.green.shade700)),
+                        onTap: () => _showCustomerLedgerSheet(cust),
+                      );
+                    },
+                  ),
+          ),
+        ],
+      ),
+      floatingActionButton: FloatingActionButton.extended(onPressed: _showAddCustomerDialog, icon: const Icon(Icons.person_add), label: const Text('Add Customer'), backgroundColor: Colors.green.shade700, foregroundColor: Colors.white),
+    );
+  }
+
+  Widget _buildHistoryTab() {
+    final now = DateTime.now();
+    final todayBills = _history.where((b) => isSameDay(b.createdAt, now));
+    double todaySales = 0, todayCash = 0, todayUpi = 0, todayCredit = 0;
+    for (final b in todayBills) {
+      todaySales += b.total;
+      if (b.paymentMode == 'Cash') {
+        todayCash += b.total;
+      } else if (b.paymentMode == 'UPI') {
+        todayUpi += b.total;
+      } else {
+        todayCredit += b.total;
+      }
+    }
+    final q = _historySearchCtrl.text.trim().toLowerCase();
+    final filtered = _history.where((b) => q.isEmpty || b.id.toLowerCase().contains(q) || (b.customerName?.toLowerCase().contains(q) ?? false) || b.paymentMode.toLowerCase().contains(q)).toList();
+
+    return Column(
+      children: [
+        Container(
+          width: double.infinity,
+          margin: const EdgeInsets.all(10),
+          padding: const EdgeInsets.all(12),
+          decoration: BoxDecoration(color: Colors.green.shade50, borderRadius: BorderRadius.circular(10), border: Border.all(color: Colors.green.shade200)),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  Text("Today's Summary (${todayBills.length} bills)", style: const TextStyle(fontWeight: FontWeight.bold)),
+                  Text('Rs.${fmtMoney(todaySales)}', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: Colors.green.shade800)),
+                ],
+              ),
+              const SizedBox(height: 6),
+              Wrap(spacing: 12, runSpacing: 4, children: [
+                Text('Cash: Rs.${fmtMoney(todayCash)}', style: const TextStyle(fontSize: 12)),
+                Text('UPI: Rs.${fmtMoney(todayUpi)}', style: const TextStyle(fontSize: 12)),
+                Text('Credit: Rs.${fmtMoney(todayCredit)}', style: const TextStyle(fontSize: 12)),
+              ]),
+            ],
+          ),
+        ),
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 10),
+          child: TextField(
+            controller: _historySearchCtrl,
+            decoration: InputDecoration(
+              hintText: 'Search bill no, customer, mode...',
+              prefixIcon: const Icon(Icons.search),
+              isDense: true,
+              border: const OutlineInputBorder(),
+              suffixIcon: q.isNotEmpty ? IconButton(icon: const Icon(Icons.clear), onPressed: () {
+                _historySearchCtrl.clear();
+                setState(() {});
+              }) : null,
+            ),
+            onChanged: (_) => setState(() {}),
+          ),
+        ),
+        const SizedBox(height: 6),
+        Expanded(
+          child: filtered.isEmpty
+              ? const Center(child: Text('No bills found.', style: TextStyle(color: Colors.grey)))
+              : ListView.builder(
+                  itemCount: filtered.length,
+                  itemBuilder: (_, i) {
+                    final bill = filtered[i];
+                    return Card(
+                      margin: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                      child: ExpansionTile(
+                        title: Text('${bill.id} • Rs.${fmtMoney(bill.total)}', style: const TextStyle(fontWeight: FontWeight.bold)),
+                        subtitle: Text('${fmtDateTime(bill.createdAt)} • ${bill.paymentMode}${bill.customerName != null ? " (${bill.customerName})" : ""}'),
+                        trailing: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            IconButton(tooltip: 'Reprint', icon: const Icon(Icons.print), onPressed: () => _printSavedBill(bill)),
+                            IconButton(tooltip: 'Share WhatsApp', icon: const Icon(Icons.share, color: Colors.green), onPressed: () => WhatsAppHelper.shareBill(bill: bill, settings: _settings)),
+                          ],
+                        ),
+                        children: bill.items.map((item) => ListTile(dense: true, title: Text(item.name), subtitle: Text(item.qtyDisplay), trailing: Text('Rs.${fmtMoney(item.total)}'))).toList(),
+                      ),
+                    );
+                  },
+                ),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildSettingsTab() {
+    return ListView(
+      padding: const EdgeInsets.all(14),
+      children: [
+        Card(
+          child: Padding(
+            padding: const EdgeInsets.all(12),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Row(children: [Icon(Icons.store, color: Colors.green), SizedBox(width: 8), Text('Shop Details (For Receipts)', style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold))]),
+                const SizedBox(height: 8),
+                Text('Name: ${_settings.shopName}'),
+                Text('Address: ${_settings.shopAddress}'),
+                if (_settings.shopPhone.isNotEmpty) Text('Phone: ${_settings.shopPhone}'),
+                const SizedBox(height: 8),
+                OutlinedButton.icon(icon: const Icon(Icons.edit), label: const Text('Edit Shop Details'), onPressed: _showShopDetailsDialog),
+              ],
+            ),
+          ),
+        ),
+        const SizedBox(height: 12),
+        Card(
+          child: Padding(
+            padding: const EdgeInsets.all(12),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    Icon(_printerConnected ? Icons.bluetooth_connected : Icons.bluetooth, color: _printerConnected ? Colors.green : Colors.grey),
+                    const SizedBox(width: 8),
+                    const Expanded(child: Text('Bluetooth Thermal Printer', style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold))),
+                    if (_printerConnected)
+                      TextButton(
+                        onPressed: () async {
+                          await ThermalPrinterService.disconnect();
+                          setState(() {
+                            _printerConnected = false;
+                            _connectedPrinterName = '';
+                          });
+                        },
+                        child: const Text('Disconnect'),
+                      ),
+                  ],
+                ),
+                Text(_printerConnected ? 'Status: Connected (${_connectedPrinterName.isNotEmpty ? _connectedPrinterName : "Printer"})' : 'Status: Not connected', style: TextStyle(color: _printerConnected ? Colors.green : Colors.grey)),
+                const SizedBox(height: 10),
+                Row(
+                  children: [
+                    const Text('Paper Size: '),
+                    const SizedBox(width: 8),
+                    ChoiceChip(label: const Text('58mm'), selected: _settings.paperWidth == 58, onSelected: (_) async {
+                      setState(() => _settings.paperWidth = 58);
+                      await _saveSettings();
+                    }),
+                    const SizedBox(width: 8),
+                    ChoiceChip(label: const Text('80mm'), selected: _settings.paperWidth == 80, onSelected: (_) async {
+                      setState(() => _settings.paperWidth = 80);
+                      await _saveSettings();
+                    }),
+                  ],
+                ),
+                const SizedBox(height: 10),
+                Row(
+                  children: [
+                    Expanded(
+                      child: OutlinedButton.icon(
+                        icon: _scanningPrinters ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2)) : const Icon(Icons.refresh),
+                        label: const Text('Load Paired'),
+                        onPressed: _scanningPrinters ? null : _loadPairedPrinters,
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: ElevatedButton.icon(
+                        icon: const Icon(Icons.receipt_long),
+                        label: const Text('Test Print'),
+                        onPressed: _printerConnected
+                            ? () async {
+                                final ok = await ThermalPrinterService.printTestReceipt(_settings);
+                                _showSnack(ok ? 'Test receipt printed.' : 'Print failed.', isError: !ok);
+                              }
+                            : null,
+                      ),
+                    ),
+                  ],
+                ),
+                if (_pairedPrinters.isNotEmpty) ...[
+                  const Divider(height: 18),
+                  ..._pairedPrinters.map((d) => ListTile(dense: true, leading: const Icon(Icons.print), title: Text(d.name), subtitle: Text(d.macAdress), trailing: ElevatedButton(onPressed: () => _connectPrinter(d), child: const Text('Connect')))),
+                ],
+              ],
+            ),
+          ),
+        ),
+        const SizedBox(height: 12),
+        Card(
+          child: Padding(
+            padding: const EdgeInsets.all(12),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Row(children: [Icon(Icons.auto_awesome, color: Colors.deepPurple), SizedBox(width: 8), Text('Gemini AI Voice Parsing', style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold))]),
+                SwitchListTile(
+                  contentPadding: EdgeInsets.zero,
+                  title: const Text('Use Gemini AI when online'),
+                  subtitle: const Text('Automatically falls back to offline parser if empty or offline.'),
+                  value: _settings.useGeminiAi,
+                  onChanged: (v) async {
+                    setState(() => _settings.useGeminiAi = v);
+                    await _saveSettings();
+                  },
+                ),
+                Text('API Key: ${_settings.geminiApiKey.trim().isEmpty ? "Not set" : "Saved (${_settings.geminiApiKey.length} chars)"}', style: const TextStyle(fontSize: 13)),
+                Text('Model: ${_settings.geminiModel}', style: const TextStyle(fontSize: 13, color: Colors.grey)),
+                const SizedBox(height: 8),
+                OutlinedButton.icon(icon: const Icon(Icons.edit), label: const Text('Configure API Key & Model'), onPressed: _showGeminiSettingsDialog),
+              ],
+            ),
+          ),
+        ),
+        const SizedBox(height: 12),
+        Card(
+          child: ListTile(
+            leading: const Icon(Icons.restore, color: Colors.red),
+            title: const Text('Reset Default Rate List'),
+            subtitle: const Text('Restores the 20 starter kirana items'),
+            onTap: () => showDialog(
+              context: context,
+              builder: (ctx) => AlertDialog(
+                title: const Text('Reset Rate List?'),
+                content: const Text('This replaces your current rate list with the 20 default items. Bill history and Khata will remain safe.'),
+                actions: [
+                  TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancel')),
+                  ElevatedButton(
+                    style: ElevatedButton.styleFrom(backgroundColor: Colors.red, foregroundColor: Colors.white),
+                    onPressed: () async {
+                      setState(() => _catalog = defaultKiranaCatalog());
+                      await _saveCatalog();
+                      if (ctx.mounted) Navigator.pop(ctx);
+                      _showSnack('Default rate list restored.');
+                    },
+                    child: const Text('Reset'),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+
+  void _showShopDetailsDialog() {
+    final nameCtrl = TextEditingController(text: _settings.shopName);
+    final addrCtrl = TextEditingController(text: _settings.shopAddress);
+    final phoneCtrl = TextEditingController(text: _settings.shopPhone);
+    showDialog(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Edit Shop Details'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            TextField(controller: nameCtrl, decoration: const InputDecoration(labelText: 'Shop Name')),
+            TextField(controller: addrCtrl, decoration: const InputDecoration(labelText: 'Shop Address')),
+            TextField(controller: phoneCtrl, keyboardType: TextInputType.phone, decoration: const InputDecoration(labelText: 'Phone Number')),
+          ],
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancel')),
+          ElevatedButton(
+            onPressed: () async {
+              setState(() {
+                _settings.shopName = nameCtrl.text.trim().isEmpty ? 'My Kirana Store' : nameCtrl.text.trim();
+                _settings.shopAddress = addrCtrl.text.trim();
+                _settings.shopPhone = phoneCtrl.text.trim();
+              });
+              await _saveSettings();
+              if (ctx.mounted) Navigator.pop(ctx);
+            },
+            child: const Text('Save'),
+          ),
+        ],
+      ),
+    );
+  }
+
+  void _showGeminiSettingsDialog() {
+    final keyCtrl = TextEditingController(text: _settings.geminiApiKey);
+    final modelCtrl = TextEditingController(text: _settings.geminiModel);
+    showDialog(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Gemini AI Settings'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            TextField(controller: keyCtrl, obscureText: true, decoration: const InputDecoration(labelText: 'Gemini API Key', hintText: 'AIza...', border: OutlineInputBorder())),
+            const SizedBox(height: 12),
+            TextField(controller: modelCtrl, decoration: const InputDecoration(labelText: 'Model Name', helperText: 'Update here if Google introduces a newer model', border: OutlineInputBorder())),
+          ],
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancel')),
+          ElevatedButton(
+            onPressed: () async {
+              setState(() {
+                _settings.geminiApiKey = keyCtrl.text.trim();
+                _settings.geminiModel = modelCtrl.text.trim().isEmpty ? 'gemini-2.5-flash' : modelCtrl.text.trim();
+              });
+              await _saveSettings();
+              if (ctx.mounted) Navigator.pop(ctx);
+              _showSnack('AI settings saved.');
+            },
+            child: const Text('Save'),
+          ),
+        ],
+      ),
+    );
+  }
+}
+// END_OF_MAIN_DART
