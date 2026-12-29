@@ -1050,6 +1050,7 @@ class WhatsAppHelper {
     return false;
   }
 }
+// END_OF_PART_1
 // ==================== MAIN APP SCREEN ====================
 
 class HomeScreen extends StatefulWidget {
@@ -1078,7 +1079,10 @@ class _HomeScreenState extends State<HomeScreen> {
 
   String _localeId = 'hi_IN';
   String _liveTranscript = '';
+  String _lastRawWords = '';
+  String _lastCommittedTranscript = '';
   String _lastIgnoredNoise = '';
+  DateTime? _activeItemStableAt;
   double _soundLevel = 0.0;
 
   final TextEditingController _manualInputCtrl = TextEditingController();
@@ -1175,7 +1179,10 @@ class _HomeScreenState extends State<HomeScreen> {
       onStatus: (status) {
         if (!mounted) return;
         if (status == 'done' || status == 'notListening') {
-          _commitActiveChunkAndMaybeRestart(restart: _settings.continuousVoice && !_userStoppedListening);
+          _commitActiveChunkAndMaybeRestart(
+            restart: _settings.continuousVoice && !_userStoppedListening,
+            delayMs: 80,
+          );
         }
       },
       onError: (err) {
@@ -1187,12 +1194,15 @@ class _HomeScreenState extends State<HomeScreen> {
           return;
         }
         if (msg.contains('no_match') || msg.contains('speech_timeout') || msg.contains('client')) {
-          _commitActiveChunkAndMaybeRestart(restart: _settings.continuousVoice && !_userStoppedListening, delayMs: 260);
+          _commitActiveChunkAndMaybeRestart(
+            restart: _settings.continuousVoice && !_userStoppedListening,
+            delayMs: 80,
+          );
           return;
         }
         _consecutiveErrors++;
         if (_settings.continuousVoice && !_userStoppedListening && _consecutiveErrors < 4) {
-          _commitActiveChunkAndMaybeRestart(restart: true, delayMs: 450);
+          _commitActiveChunkAndMaybeRestart(restart: true, delayMs: 250);
         } else {
           _stopListeningAndCommit();
           _showSnack('Mic error: ${err.errorMsg}', isError: true);
@@ -1216,6 +1226,48 @@ class _HomeScreenState extends State<HomeScreen> {
     if (mounted) setState(() => _speechReady = available);
   }
 
+  void _preserveDroppedOrResetItems(
+    String prevRaw,
+    String currRaw,
+    List<BillLine> prevItems,
+    List<BillLine> currItems,
+  ) {
+    if (prevItems.isEmpty || prevRaw.trim().isEmpty || currRaw.trim().isEmpty) {
+      return;
+    }
+    final prevList = prevRaw.toLowerCase().split(RegExp(r'\s+')).where((t) => t.isNotEmpty).toList();
+    final currList = currRaw.toLowerCase().split(RegExp(r'\s+')).where((t) => t.isNotEmpty).toList();
+    if (prevList.isEmpty || currList.isEmpty) return;
+
+    final prevSet = prevList.toSet();
+    final currSet = currList.toSet();
+
+    final overlapRatio = prevSet.intersection(currSet).length / prevSet.length;
+    final prevNames = prevItems.map((e) => e.name).toSet();
+    final currNames = currItems.map((e) => e.name).toSet();
+    final sharedNames = prevNames.intersection(currNames);
+
+    // Case 1: Android ne poora buffer reset karke bilkul naya phrase bhej diya
+    if (currItems.isNotEmpty &&
+        sharedNames.isEmpty &&
+        (overlapRatio < 0.35 ||
+            currList.length < prevList.length ||
+            (_activeItemStableAt != null &&
+                DateTime.now().difference(_activeItemStableAt!).inMilliseconds > 700))) {
+      _currentBill.addAll(prevItems);
+      _activeItemStableAt = null;
+      return;
+    }
+
+    // Case 2: Android ne front item kaat diya (e.g. "2 kg sugar 1 kg dal" -> "1 kg dal")
+    if (currList.length < prevList.length && prevNames.length > currNames.length) {
+      final dropped = prevItems.where((p) => !currNames.contains(p.name)).toList();
+      if (dropped.isNotEmpty) {
+        _currentBill.addAll(dropped);
+      }
+    }
+  }
+
   Future<void> _toggleListening() async {
     if (_isListening) {
       await _stopListeningAndCommit();
@@ -1233,7 +1285,9 @@ class _HomeScreenState extends State<HomeScreen> {
     setState(() {
       _isListening = true;
       _liveTranscript = '';
+      _lastRawWords = '';
       _lastIgnoredNoise = '';
+      _activeItemStableAt = null;
       _activeUtteranceItems = [];
     });
     await _startListeningChunk();
@@ -1244,12 +1298,14 @@ class _HomeScreenState extends State<HomeScreen> {
     _restartTimer?.cancel();
     if (_speech.isListening) {
       await _speech.stop();
-      await Future.delayed(const Duration(milliseconds: 90));
+      await Future.delayed(const Duration(milliseconds: 50));
     }
     if (!mounted || _userStoppedListening || !_isListening) return;
 
     final sessionId = ++_listenSessionId;
     _chunkActive = true;
+    _lastRawWords = '';
+    _activeItemStableAt = null;
 
     try {
       await _speech.listen(
@@ -1258,22 +1314,42 @@ class _HomeScreenState extends State<HomeScreen> {
           final words = result.recognizedWords.trim();
           if (words.isNotEmpty) _consecutiveErrors = 0;
 
+          // Fix: Android partial results par confidence 0.0 ka matlab "score pending" hota hai
           final conf = result.hasConfidenceRating ? result.confidence : 1.0;
-          if (!result.finalResult && conf >= 0 && conf < 0.35 && _settings.ignoreNoise) {
+          if (!result.finalResult && conf > 0 && conf < 0.35 && _settings.ignoreNoise) {
             return;
           }
 
           if (words.isNotEmpty) {
-            final res = KiranaVoiceParser.parse(words, _catalog, strictCatalogOnly: _settings.ignoreNoise);
+            final res = KiranaVoiceParser.parse(
+              words,
+              _catalog,
+              strictCatalogOnly: _settings.ignoreNoise,
+            );
             setState(() {
+              _preserveDroppedOrResetItems(
+                _lastRawWords,
+                words,
+                _activeUtteranceItems,
+                res.items,
+              );
+              _lastRawWords = words;
               _liveTranscript = words;
               _activeUtteranceItems = res.items;
+              if (res.items.isNotEmpty && _activeItemStableAt == null) {
+                _activeItemStableAt = DateTime.now();
+              } else if (res.items.isEmpty) {
+                _activeItemStableAt = null;
+              }
               if (res.ignored.isNotEmpty) _lastIgnoredNoise = res.ignored.join(', ');
             });
           }
 
           if (result.finalResult) {
-            _commitActiveChunkAndMaybeRestart(restart: _settings.continuousVoice && !_userStoppedListening);
+            _commitActiveChunkAndMaybeRestart(
+              restart: _settings.continuousVoice && !_userStoppedListening,
+              delayMs: 80,
+            );
           }
         },
         onSoundLevelChange: (level) {
@@ -1284,7 +1360,7 @@ class _HomeScreenState extends State<HomeScreen> {
         listenOptions: SpeechListenOptions(
           localeId: _localeId,
           listenFor: const Duration(seconds: 60),
-          pauseFor: const Duration(milliseconds: 2800),
+          pauseFor: const Duration(milliseconds: 1800),
           partialResults: true,
           cancelOnError: false,
           listenMode: ListenMode.dictation,
@@ -1292,12 +1368,14 @@ class _HomeScreenState extends State<HomeScreen> {
         ),
       );
     } catch (_) {
-      _commitActiveChunkAndMaybeRestart(restart: _settings.continuousVoice && !_userStoppedListening, delayMs: 400);
+      _commitActiveChunkAndMaybeRestart(
+        restart: _settings.continuousVoice && !_userStoppedListening,
+        delayMs: 250,
+      );
     }
   }
 
-  void _commitActiveChunkAndMaybeRestart({bool restart = true, int delayMs = 200}) {
-    _restartTimer?.cancel();
+  void _commitActiveChunkAndMaybeRestart({bool restart = true, int delayMs = 80}) {
     if (_chunkActive) {
       _chunkActive = false;
       setState(() {
@@ -1307,18 +1385,25 @@ class _HomeScreenState extends State<HomeScreen> {
         } else if (_liveTranscript.isNotEmpty && _settings.ignoreNoise) {
           _lastIgnoredNoise = _liveTranscript;
         }
+        if (_liveTranscript.isNotEmpty) {
+          _lastCommittedTranscript = _liveTranscript;
+        }
         _liveTranscript = '';
+        _lastRawWords = '';
+        _activeItemStableAt = null;
         _soundLevel = 0.0;
       });
     }
 
     if (restart && !_userStoppedListening && _isListening && mounted) {
+      if (_restartTimer?.isActive == true) return;
       _restartTimer = Timer(Duration(milliseconds: delayMs), () {
         if (mounted && _isListening && !_userStoppedListening) {
           _startListeningChunk();
         }
       });
     } else if (mounted && !restart) {
+      _restartTimer?.cancel();
       setState(() {
         _isListening = false;
         _soundLevel = 0.0;
@@ -1338,7 +1423,12 @@ class _HomeScreenState extends State<HomeScreen> {
           _currentBill.addAll(_activeUtteranceItems);
           _activeUtteranceItems = [];
         }
+        if (_liveTranscript.isNotEmpty) {
+          _lastCommittedTranscript = _liveTranscript;
+        }
         _liveTranscript = '';
+        _lastRawWords = '';
+        _activeItemStableAt = null;
         _chunkActive = false;
       });
     }
@@ -1745,6 +1835,10 @@ class _HomeScreenState extends State<HomeScreen> {
                     billCustomer.entries.insert(0, KhataEntry(id: DateTime.now().microsecondsSinceEpoch.toString(), date: savedBill.createdAt, type: 'debit', amount: savedBill.total, note: 'Bill $billNo (${savedBill.items.length} items)'));
                   }
                   _currentBill.clear();
+                  _lastCommittedTranscript = '';
+                  _lastIgnoredNoise = '';
+                  _lastRawWords = '';
+                  _activeItemStableAt = null;
                   _discountValue = 0;
                   _discountIsPercent = false;
                 });
@@ -2137,7 +2231,7 @@ class _HomeScreenState extends State<HomeScreen> {
             IconButton(
               tooltip: 'Clear Bill',
               icon: const Icon(Icons.clear_all),
-              onPressed: _allDisplayedItems.isEmpty
+              onPressed: _allDisplayedItems.isEmpty && _lastCommittedTranscript.isEmpty && _lastIgnoredNoise.isEmpty
                   ? null
                   : () async {
                       if (_isListening) await _stopListeningAndCommit();
@@ -2145,7 +2239,10 @@ class _HomeScreenState extends State<HomeScreen> {
                         _currentBill.clear();
                         _activeUtteranceItems.clear();
                         _discountValue = 0;
+                        _lastCommittedTranscript = '';
                         _lastIgnoredNoise = '';
+                        _lastRawWords = '';
+                        _activeItemStableAt = null;
                       });
                     },
             ),
@@ -2293,7 +2390,12 @@ class _HomeScreenState extends State<HomeScreen> {
               if (_liveTranscript.isNotEmpty)
                 Padding(
                   padding: const EdgeInsets.only(top: 4),
-                  child: Text('Heard: "$_liveTranscript"', style: TextStyle(color: Colors.green.shade900, fontStyle: FontStyle.italic, fontSize: 13)),
+                  child: Text('Listening: "$_liveTranscript"', style: TextStyle(color: Colors.green.shade900, fontStyle: FontStyle.italic, fontSize: 13)),
+                )
+              else if (_lastCommittedTranscript.isNotEmpty)
+                Padding(
+                  padding: const EdgeInsets.only(top: 4),
+                  child: Text('Last heard: "$_lastCommittedTranscript"', maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: Colors.blueGrey.shade700, fontSize: 12)),
                 ),
               if (_lastIgnoredNoise.isNotEmpty && _settings.ignoreNoise)
                 Padding(
